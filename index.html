@@ -12,8 +12,7 @@
 body{background:var(--bg);color:var(--ink);font:14px Rubik,system-ui,sans-serif;display:flex;flex-direction:column}
 header,.bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px;align-items:center;background:var(--panel)}
 h1{font:900 25px 'Arial Black','Trebuchet MS',sans-serif;margin:0 auto 0 0;letter-spacing:1.5px;text-transform:uppercase;text-shadow:2px 2px 0 var(--bg)}
-h1 img{display:none}
-h1::before{content:'◆';display:inline-block;margin-right:9px;color:var(--ink);font-size:18px;transform:rotate(45deg);text-shadow:none}
+h1 img{display:inline-block;width:34px;height:33px;object-fit:contain;vertical-align:middle;margin-right:8px;image-rendering:auto}
 button,.file,select{font:inherit;color:var(--ink);background:var(--panel);border:2px solid var(--line);border-bottom-width:4px;border-radius:3px;padding:5px 10px;cursor:pointer}
 button.on{background:var(--sel);border-color:#a67c00;color:#222}
 button.go{background:var(--go);border-color:#1b4d1e;color:#fff}
