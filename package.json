@@ -1,0 +1,24 @@
+{
+  "name": "berry3dredactor",
+  "version": "1.0.0",
+  "description": "Редактор для анимации в маинкрафт",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pastkarma566-max/Berry3Dredactor.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/pastkarma566-max/Berry3Dredactor/issues"
+  },
+  "homepage": "https://github.com/pastkarma566-max/Berry3Dredactor#readme",
+  "dependencies": {
+    "three": "^0.128.0"
+  }
+}
