@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#9bd0cf">
 <meta name="description" content="Создавай покадровую 3D-анимацию в стиле Minecraft: ставь позы, загружай скин и сохраняй видео.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%231b3534' d='M19 10c-2-6 2-8 7-8-1 4-2 7-7 8Z'/%3E%3Cpath fill='%23438f83' d='M18 10c-5-5-9-3-11 1 4 2 8 2 11-1Z'/%3E%3Cpath fill='%23cf4450' d='M19 9C10 9 4 16 5 25c1 8 7 13 15 13s14-5 15-13c1-9-6-16-16-16Z'/%3E%3C/svg%3E">
+<link rel="icon" href="./logo.png" type="image/png">
 <title>Berry3Dredactor — создавай 3D-анимацию</title>
 <style>
 :root{--mint:#9bd0cf;--deep:#1b3534;--paper:#f1f8f7;--muted:#53716f;--line:#c9dfdc;--white:#fff;--shadow:0 20px 60px #1b35341c}
@@ -16,7 +16,7 @@ a{color:inherit}
 .wrap{width:min(1120px,calc(100% - 40px));margin:auto}
 .nav{height:78px;display:flex;align-items:center;justify-content:space-between;gap:22px}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:950;letter-spacing:1.4px;font-size:19px}
-.brand-mark{width:38px;height:38px;flex:none}
+.brand-mark{width:38px;height:38px;flex:none;object-fit:contain}
 .nav-links{display:flex;gap:24px;align-items:center}
 .nav-links a{text-decoration:none;font-size:14px;font-weight:650}
 .nav-links a:hover,.text-link:hover{color:#39817d}
@@ -33,34 +33,9 @@ h1 span{color:#438f83}
 .hero-actions{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-top:28px}
 .micro{display:flex;gap:10px;align-items:center;margin-top:25px;color:var(--muted);font-size:13px}
 .micro b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#d9ece9;color:#315e5b}
-.stage{position:relative;min-height:420px;display:grid;place-items:center;border-radius:26px;background:var(--mint);overflow:hidden;box-shadow:var(--shadow)}
-.stage:before,.stage:after{content:"";position:absolute;border:1px solid #ffffff55;border-radius:50%;width:340px;height:340px}
-.stage:after{width:440px;height:440px}
-.stage-grid{position:absolute;inset:0;background-image:linear-gradient(#ffffff22 1px,transparent 1px),linear-gradient(90deg,#ffffff22 1px,transparent 1px);background-size:30px 30px;mask-image:linear-gradient(transparent,#000)}
-.stage-tag{position:absolute;z-index:2;top:22px;left:22px;background:#ffffffc9;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:750}
-.stage-tag span{color:#438f83}
-.timeline{position:absolute;z-index:3;bottom:21px;left:22px;right:22px;padding:12px 14px;background:#f8fffe;border:1px solid #d7e9e7;border-radius:12px;box-shadow:0 8px 25px #1b353420}
-.timeline-top{display:flex;justify-content:space-between;font-size:11px;font-weight:750;color:var(--muted)}
-.frames{display:flex;gap:6px;margin-top:9px}
-.frames i{height:34px;flex:1;border-radius:5px;background:#d9ece9;border:1px solid #b9d7d4;position:relative}
-.frames i:after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;border-radius:50%;background:#438f83}
-.frames i:nth-child(2),.frames i:nth-child(4){background:#9bd0cf}
-.frames i.active{outline:2px solid #1b3534;background:#c5e2df}
-.pixel-person{position:relative;z-index:1;width:112px;height:220px;animation:bob 1.2s ease-in-out infinite alternate;transform-origin:50% 95%}
-.pixel-person .head{position:absolute;width:70px;height:70px;left:21px;top:0;background:#c29570;box-shadow:inset 0 0 0 8px #aa7e5b}
-.pixel-person .hair{position:absolute;top:0;left:21px;width:70px;height:22px;background:#3b2a20;box-shadow:-7px 12px 0 -1px #3b2a20,7px 12px 0 -1px #3b2a20}
-.pixel-person .eye{position:absolute;top:39px;width:9px;height:11px;background:#4a73b5;box-shadow:0 0 0 3px #f6eee5}
-.pixel-person .eye.one{left:36px}.pixel-person .eye.two{right:36px}
-.pixel-person .torso{position:absolute;top:72px;left:25px;width:62px;height:76px;background:#00a9a5}
-.pixel-person .arm{position:absolute;top:74px;width:23px;height:74px;background:#c29570;transform-origin:50% 10%;animation:wave 1.2s ease-in-out infinite alternate}
-.pixel-person .arm.left{left:0}.pixel-person .arm.right{right:0}
-.pixel-person .leg{position:absolute;top:148px;width:27px;height:64px;background:#373f9e}
-.pixel-person .leg.left{left:27px;animation:step-left 1.2s ease-in-out infinite alternate}
-.pixel-person .leg.right{right:27px;animation:step-right 1.2s ease-in-out infinite alternate}
-@keyframes bob{to{transform:translateY(-7px)}}
-@keyframes wave{to{transform:rotate(-20deg)}}
-@keyframes step-left{to{transform:rotate(-8deg)}}
-@keyframes step-right{to{transform:rotate(8deg)}}
+.hero-logo-card{min-height:400px;display:grid;place-items:center;align-content:center;gap:18px;border:1px solid #b5d9d6;border-radius:24px;background:linear-gradient(145deg,#d8eeec,#9bd0cf);box-shadow:var(--shadow)}
+.hero-logo-card img{width:clamp(120px,18vw,190px);height:auto;image-rendering:auto}
+.hero-logo-card span{color:#315e5b;font-size:12px;font-weight:850;letter-spacing:.16em;text-transform:uppercase}
 .trust{padding:16px 0 30px;color:var(--muted);font-size:13px;text-align:center}
 .section{padding:78px 0}
 .section-head{max-width:650px;margin-bottom:34px}
@@ -90,15 +65,15 @@ h1 span{color:#438f83}
 footer{padding:24px 0;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
 footer .wrap{display:flex;justify-content:space-between;gap:16px}
 .text-link{font-weight:700;text-decoration:none}
-@media(max-width:780px){.nav{height:auto;min-height:72px;flex-wrap:wrap;padding:14px 0}.nav-links{order:3;width:100%;overflow:auto;gap:18px}.nav-cta{margin-left:auto}.hero{grid-template-columns:1fr;gap:30px;padding:44px 0 46px}.stage{min-height:370px}.steps,.features{grid-template-columns:1fr 1fr}.updates{grid-template-columns:1fr}.section{padding:56px 0}}
-@media(max-width:520px){.wrap{width:min(100% - 28px,1120px)}.nav-links{font-size:13px}.nav-links a{white-space:nowrap}.brand{font-size:16px}.nav-cta{padding:10px 12px;font-size:13px}.hero{padding-top:32px}h1{font-size:48px}.lead{font-size:16px}.stage{min-height:330px}.pixel-person{transform:scale(.82)}.steps,.features{grid-template-columns:1fr}.doc-box{align-items:flex-start;flex-direction:column}.cta{padding:36px 20px;margin-bottom:50px}footer .wrap{flex-direction:column}}
+@media(max-width:780px){.nav{height:auto;min-height:72px;flex-wrap:wrap;padding:14px 0}.nav-links{order:3;width:100%;overflow:auto;gap:18px}.nav-cta{margin-left:auto}.hero{grid-template-columns:1fr;gap:30px;padding:44px 0 46px}.hero-logo-card{min-height:300px}.steps,.features{grid-template-columns:1fr 1fr}.updates{grid-template-columns:1fr}.section{padding:56px 0}}
+@media(max-width:520px){.wrap{width:min(100% - 28px,1120px)}.nav-links{font-size:13px;flex-wrap:wrap;overflow:visible;justify-content:center}.nav-links a{white-space:nowrap}.brand{font-size:16px}.nav-cta{padding:10px 12px;font-size:13px}.hero{padding-top:32px}h1{font-size:48px}.lead{font-size:16px}.hero-logo-card{min-height:240px}.hero-logo-card img{width:120px}.steps,.features{grid-template-columns:1fr}.doc-box{align-items:flex-start;flex-direction:column}.cta{padding:36px 20px;margin-bottom:50px}footer .wrap{flex-direction:column}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
 <header class="wrap nav">
   <a class="brand" href="./" aria-label="Berry3Dredactor — главная">
-    <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><path fill="#1b3534" d="M19 10c-2-6 2-8 7-8-1 4-2 7-7 8Z"/><path fill="#438f83" d="M18 10c-5-5-9-3-11 1 4 2 8 2 11-1Z"/><path fill="#cf4450" d="M19 9c-9 0-15 7-14 16 1 8 7 13 15 13s14-5 15-13c1-9-6-16-16-16Z"/><path fill="#f4a2a4" d="M11 17c2-3 5-4 8-4-3 1-5 3-6 6Z"/><g fill="#f6e8cf"><circle cx="15" cy="23" r="1"/><circle cx="23" cy="19" r="1"/><circle cx="28" cy="25" r="1"/><circle cx="19" cy="31" r="1"/><circle cx="10" cy="28" r="1"/></g></svg>
+    <img class="brand-mark" src="./logo.png" alt="">
     <span>BERRY<span style="color:#438f83">3D</span>REDACTOR</span>
   </a>
   <nav class="nav-links" aria-label="Навигация">
@@ -115,11 +90,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px}
       <div class="hero-actions"><a class="button" href="./editor.html">Открыть редактор <span aria-hidden="true">→</span></a><a class="text-link" href="#how">Посмотреть, как это работает ↓</a></div>
       <div class="micro"><b>✓</b> Бесплатно в браузере · Без установки · Проекты сохраняются у тебя</div>
     </div>
-    <div class="stage" role="img" aria-label="Демонстрация анимированного персонажа и последовательности кадров">
-      <div class="stage-grid"></div><div class="stage-tag"><span>●</span> ТВОЯ СЦЕНА · 3D</div>
-      <div class="pixel-person" aria-hidden="true"><i class="head"></i><i class="hair"></i><i class="eye one"></i><i class="eye two"></i><i class="torso"></i><i class="arm left"></i><i class="arm right"></i><i class="leg left"></i><i class="leg right"></i></div>
-      <div class="timeline"><div class="timeline-top"><span>ПОЗА → ДВИЖЕНИЕ</span><span>КАДР 04 / 08</span></div><div class="frames" aria-hidden="true"><i></i><i></i><i></i><i class="active"></i><i></i><i></i><i></i><i></i></div></div>
-    </div>
+    <div class="hero-logo-card"><img src="./logo.png" alt="Оригинальный логотип Berry3Dredactor"><span>Студия покадровой анимации</span></div>
   </section>
   <div class="trust">Создавай покадровую анимацию персонажей прямо в браузере</div>
   <section class="section" id="how"><div class="wrap">
