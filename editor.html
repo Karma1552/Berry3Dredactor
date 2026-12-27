@@ -468,8 +468,9 @@ if(!type){busy=false;return say('Этот браузер не поддержив
 renderBackground(green?'chroma':backgroundId);grid.visible=!green;cur=0;const tall=$('view').clientHeight>$('view').clientWidth;R.setPixelRatio(1);R.setSize(tall?720:1280,tall?1280:720,false);draw();say('Записываю видео, подожди…');
 const rec=new MediaRecorder(R.domElement.captureStream(60),{mimeType:type,videoBitsPerSecond:8e6}),parts=[];rec.ondataavailable=e=>parts.push(e.data);
 const done=new Promise(ok=>rec.onstop=ok);rec.start();
-const q=seq(false),ms=1000/($('fps').value*steps()),total=Math.max(q.length*ms,3000),t0=performance.now();
-for(let t=0;t<total;t=performance.now()-t0){tmp=q[Math.floor(t/ms)%q.length].f;draw();await new Promise(ok=>setTimeout(ok,30))}tmp=null;
+const q=seq(false),ms=1000/($('fps').value*steps()),cycles=Math.max(1,Math.ceil(3000/(q.length*ms))),totalFrames=q.length*cycles;
+for(let i=0;i<totalFrames;i++){tmp=q[i%q.length].f;draw();await new Promise(ok=>setTimeout(ok,ms))}
+tmp=q[q.length-1].f;draw();await new Promise(ok=>setTimeout(ok,100));tmp=null;
 rec.stop();await done;renderBackground(wasBackground);grid.visible=true;busy=false;$('view').sz=null;go(was);
 await give('berry-animation.'+(type.includes('mp4')?'mp4':'webm'),new Blob(parts,{type}))}
 $('exp').onchange=e=>{const v=e.target.value;e.target.value='';if(busy)return;
