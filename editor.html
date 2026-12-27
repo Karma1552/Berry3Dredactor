@@ -35,6 +35,13 @@ label.s input[type=number]{width:56px;text-align:center}
 .skin-palette{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
 .skin-swatch{width:25px;height:25px;padding:0;border:2px solid var(--panel);outline:1px solid var(--line);border-radius:3px}
 .skin-swatch:hover,.skin-swatch:focus-visible{transform:scale(1.12);outline:2px solid var(--ink)}
+.scene-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:8px 0}
+.scene-grid button{min-height:40px;padding:5px;font-size:12px}
+.scene-actions{display:grid;gap:5px;margin:8px 0}
+.scene-actions>*{width:100%;text-align:center}
+.scene-note{font-size:11px;opacity:.75;margin:4px 0 8px}
+.all-frames-button{width:100%;margin:4px 0 8px}
+.all-frames-button.on{background:var(--ink);border-color:var(--ink);color:var(--panel)}
 .skin-tools{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:8px 0}
 .skin-tools button{padding:5px 3px;font-size:12px}
 .skin-tools button.on,.skin-layer button.on{background:var(--sel);border-color:var(--ink)}
@@ -68,8 +75,20 @@ body.skin-mode #skinStudio>summary{display:none}
 </header>
 <main><div id="view"><div id="msg">Нажми на часть тела и тяни цветное кольцо или стрелку. Пустое место крутит камеру.</div></div>
 <aside><p style="margin-top:0"><select id="who" aria-label="Активный игрок"><option value="0">Игрок 1</option></select> <button id="plus">+ Игрок</button> <button id="minus">−</button></p>
+<button id="allFrames" class="all-frames-button" type="button" aria-pressed="false">Изменять на всех кадрах: выкл</button>
 <p><select id="tool" aria-label="Инструмент"><option value="pose">Позы</option><option value="place">Ставить блоки</option><option value="remove">Ломать блоки</option></select> <select id="block" aria-label="Блок"></select></p>
 <p><label><input type="checkbox" id="all" checked> Блоки во всех кадрах</label></p>
+<details open id="sceneTools"><summary>Сцены одним кликом</summary>
+<div class="scene-grid">
+<button type="button" data-scene="forest">🌲 Лес</button><button type="button" data-scene="beach">🏖️ Пляж</button>
+<button type="button" data-scene="sunset">🌄 Закат</button><button type="button" data-scene="cave">💎 Пещера</button>
+</div>
+<p class="scene-note">Сцена заменит блоки во всех кадрах. Фоны встроены, свои фото можно загрузить ниже.</p>
+<label>Фон <select id="background" aria-label="Фон сцены">
+<option value="sky">Небо</option><option value="forest">Лес</option><option value="beach">Пляж</option><option value="sunset">Закат</option><option value="night">Звёздная ночь</option><option value="cave">Пещера</option><option value="chroma">Зелёный экран</option><option value="custom">Свой фон…</option>
+</select></label>
+<div class="scene-actions"><label class="file" tabindex="0">Загрузить картинку-фон<input type="file" id="backgroundFile" accept="image/*"></label><button type="button" id="clearBlocks">Убрать все блоки</button></div>
+</details>
 <details><summary>Камера</summary><p><select id="look" aria-label="Вид"><option value="">Вид…</option><option value="front">Спереди</option><option value="side">Сбоку</option><option value="back">Сзади</option><option value="top">Сверху</option></select></p><p><button id="camset">Запомнить камеру в кадре</button></p><p><button id="camoff">Убрать камеру из кадров</button></p></details>
 <p><button id="mrot" class="on" onclick="setMode('rotate')">Вращать (R)</button> <button id="mmov" onclick="setMode('translate')">Двигать (V)</button></p><p><button id="multi">Выделять несколько</button></p><div class="parts" id="parts"></div><div id="sliders"></div>
 <details><summary>Анимированные глаза</summary>
@@ -147,6 +166,57 @@ const grid=new THREE.GridHelper(112,7,0x1b3534,0x9bd0cf);scene.add(grid);
 const ghostMat=new THREE.MeshBasicMaterial({color:0x2196f3,transparent:true,opacity:.22,depthWrite:false});
 
 const BL=[['Трава','#5d9c3a'],['Земля','#86603f'],['Камень','#8a8a8a'],['Булыжник','#777'],['Доски','#b48a52'],['Бревно','#6e5230'],['Кирпич','#a4503f'],['Песок','#dbd09a'],['Стекло','#cfeaf5'],['Листва','#3f7a2c']];
+const BACKGROUND_IDS=['sky','forest','beach','sunset','night','cave','chroma','custom'];
+let backgroundId='sky',customBackgroundData='',backgroundImageKey='',bgImageCounter=0,allFrames=false;
+const bgCanvas=document.createElement('canvas');bgCanvas.width=960;bgCanvas.height=540;
+const bgCtx=bgCanvas.getContext('2d'),bgTexture=new THREE.CanvasTexture(bgCanvas);
+const bgCache=new Map();
+bgTexture.minFilter=bgTexture.magFilter=THREE.LinearFilter;
+const bgMaterial=new THREE.MeshBasicMaterial({map:bgTexture,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
+const bgPlane=new THREE.Mesh(new THREE.PlaneGeometry(1,1),bgMaterial);bgPlane.renderOrder=-1;
+function drawBackdrop(id=backgroundId){
+const c=bgCtx,w=bgCanvas.width,h=bgCanvas.height;
+const gradient=(top,bottom)=>{const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,top);g.addColorStop(1,bottom);c.fillStyle=g;c.fillRect(0,0,w,h)};
+const path=(points,color)=>{c.fillStyle=color;c.beginPath();c.moveTo(...points[0]);for(const p of points.slice(1))c.lineTo(...p);c.closePath();c.fill()};
+const sun=(x,y,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill()};
+const cloud=(x,y,s=1,color='#effbf4')=>{c.fillStyle=color;c.fillRect(x,y,90*s,23*s);c.fillRect(x+18*s,y-17*s,38*s,40*s);c.fillRect(x+50*s,y-10*s,30*s,33*s)};
+const hills=(color,offset=0)=>path([[0,365],[0,260+offset],[125,205+offset],[265,310+offset],[405,190+offset],[560,280+offset],[710,205+offset],[850,300+offset],[960,235+offset],[960,390],[0,390]],color);
+if(id==='chroma'){c.fillStyle='#00df20';c.fillRect(0,0,w,h)}
+else if(id==='sunset'){gradient('#442958','#f39b75');sun(700,205,94,'#ffe3a0');path([[0,340],[150,220],[270,345],[475,165],[665,355],[835,210],[960,305],[960,540],[0,540]],'#704c75');path([[0,410],[180,315],[350,420],[570,290],[760,400],[960,310],[960,540],[0,540]],'#352f54');c.fillStyle='#253c49';c.fillRect(0,440,w,100)}
+else if(id==='beach'){gradient('#64c5d7','#e8f3d0');cloud(100,110,.85);cloud(720,145,.7);sun(740,160,62,'#fff0a1');c.fillStyle='#42aec2';c.fillRect(0,300,w,165);path([[0,395],[180,375],[380,400],[600,370],[810,397],[960,380],[960,540],[0,540]],'#e7ca86');for(let i=0;i<4;i++){c.strokeStyle=`rgba(228,250,237,${.68-i*.12})`;c.lineWidth=5;c.beginPath();c.moveTo(0,320+i*25);c.quadraticCurveTo(240,304+i*25,480,320+i*25);c.quadraticCurveTo(730,338+i*25,960,318+i*25);c.stroke()}}
+else if(id==='night'){gradient('#111b3b','#39486a');for(let i=0;i<65;i++){const x=(i*197+31)%w,y=(i*113+19)%300;sun(x,y,2+(i%3),'#f5f1d5')}sun(780,135,58,'#f9e8b3');sun(800,113,54,'#192544');hills('#353857',15);hills('#252a49',65);c.fillStyle='#171d39';c.fillRect(0,420,w,120)}
+else if(id==='cave'){gradient('#242331','#73634f');path([[0,0],[210,0],[310,115],[345,290],[290,435],[390,540],[0,540]],'#37343e');path([[960,0],[780,0],[680,110],[640,290],[710,440],[590,540],[960,540]],'#35323d');path([[0,455],[150,405],[260,445],[410,397],[560,453],[750,403],[960,455],[960,540],[0,540]],'#272731');for(const[x,y]of[[275,400],[690,382],[785,435],[200,445]]){path([[x,y-43],[x-19,y+15],[x+18,y+15]],'#74dfd1');sun(x,y-12,7,'#d9fff1')}}
+else{gradient(id==='forest'?'#83c9e7':'#80d1df',id==='forest'?'#d9ecc4':'#e4f3d4');cloud(120,125,.8);cloud(680,105,.75);sun(785,154,55,id==='forest'?'#ffe6a0':'#fff0b2');hills('#9cc8a2',-5);hills('#70a984',42);
+if(id==='forest'){for(const x of[65,180,335,585,760,885]){c.fillStyle='#80563d';c.fillRect(x,270+(x%3)*13,28,190);for(let i=0;i<3;i++){const top=225+(x%3)*13+i*43;path([[x-37+i*5,top+55],[x+14,top],[x+66-i*5,top+55]],['#497b65','#397258','#2d644f'][i])}}}
+c.fillStyle=id==='forest'?'#659466':'#8bbf75';c.fillRect(0,420,w,120)}
+bgTexture.needsUpdate=true;
+if($('background')&&$('background').value!==id)$('background').value=id
+}
+function fitBackgroundImage(image){
+const scale=Math.max(bgCanvas.width/image.width,bgCanvas.height/image.height),sw=bgCanvas.width/scale,sh=bgCanvas.height/scale;
+const sx=(image.width-sw)/2,sy=(image.height-sh)/2;
+bgCtx.fillStyle='#9bd0cf';bgCtx.fillRect(0,0,bgCanvas.width,bgCanvas.height);
+bgCtx.drawImage(image,sx,sy,sw,sh,0,0,bgCanvas.width,bgCanvas.height);
+bgTexture.needsUpdate=true
+}
+async function cacheBackgroundImage(data){
+const image=await loadImage(data);fitBackgroundImage(image);
+customBackgroundData=bgCanvas.toDataURL('image/jpeg',.86);
+const cached=document.createElement('canvas');cached.width=bgCanvas.width;cached.height=bgCanvas.height;cached.getContext('2d').drawImage(bgCanvas,0,0);
+backgroundImageKey='background-'+(++bgImageCounter);bgCache.set(backgroundImageKey,{data:customBackgroundData,canvas:cached});
+backgroundId='custom';$('background').value='custom';
+return customBackgroundData
+}
+function renderBackground(id=backgroundId){
+backgroundId=BACKGROUND_IDS.includes(id)?id:'sky';
+const custom=bgCache.get(backgroundImageKey);
+if(backgroundId==='custom'&&custom){bgCtx.clearRect(0,0,bgCanvas.width,bgCanvas.height);bgCtx.drawImage(custom.canvas,0,0);bgTexture.needsUpdate=true}
+else if(backgroundId!=='custom')drawBackdrop(backgroundId);
+else drawBackdrop('sky');
+if($('background'))$('background').value=backgroundId
+}
+bgPlane.position.z=-400;cam.add(bgPlane);scene.add(cam);renderBackground();
+function setAllFrames(value){allFrames=value;$('allFrames').classList.toggle('on',value);$('allFrames').setAttribute('aria-pressed',String(value));$('allFrames').textContent=`Изменять на всех кадрах: ${value?'вкл':'выкл'}`}
 function paintTex(c,kind){const cv=document.createElement('canvas');cv.width=cv.height=16;const x=cv.getContext('2d');let n=kind*977+31;const rnd=()=>(n=n*48271%2147483647)/2147483647;
 const q=(col,a,b,w=1,h=1,o=1)=>{x.globalAlpha=o;x.fillStyle=col;x.fillRect(a,b,w,h)};
 if(kind!=8){q(c,0,0,16,16);for(let i=0;i<256;i++)q(rnd()<.5?'#000':'#fff',i%16,i>>4,1,1,rnd()*(kind==3||kind==9?.35:.18))}
@@ -195,13 +265,13 @@ tc.addEventListener('mouseDown',()=>{stop();push()});
 tc.addEventListener('mouseUp',()=>changed());
 const valOf=(f,k)=>mode=='rotate'?f.rot[k]:k=='root'?f.pos:f.off[k];
 const under=k=>{for(let u=UP[k];u;u=UP[u])if(sels.has(u))return true};
-function setVal(n){const f=P(frames[cur]),d=n.map((v,i)=>v-valOf(f,sel)[i]);for(const k of sels){if(mode!='rotate'&&under(k))continue;const a=valOf(f,k);d.forEach((v,i)=>a[i]=Math.round((a[i]+v)*10)/10)}}
+function setVal(n){const current=P(frames[cur]),d=n.map((v,i)=>v-valOf(current,sel)[i]);for(const frame of allFrames?frames:[frames[cur]]){const f=P(frame);for(const k of sels){if(mode!='rotate'&&under(k))continue;const a=valOf(f,k);d.forEach((v,i)=>a[i]=Math.round((a[i]+v)*10)/10)}}}
 tc.addEventListener('objectChange',()=>{const o=tc.object;setVal(mode=='rotate'?[o.rotation.x,o.rotation.y,o.rotation.z].map(a=>a/D):sel=='root'?[o.position.x,o.position.y-16,o.position.z]:o.position.toArray().map((n,i)=>n-o.userData.base[i]))});
 function pick(k,add){if(add||multi){if(sels.has(k)&&sels.size>1){sels.delete(k);sel=[...sels].pop()}else{sels.add(k);sel=k}}else{sels=new Set([k]);sel=k}ui();draw()}
 function setMode(m){mode=m;tc.setMode(m);tc.setSpace(m=='rotate'?'local':'world');$('mrot').className=m=='rotate'?'on':'';$('mmov').className=m=='translate'?'on':'';if(man){ui();draw()}}
 function draw(){const v=$('view'),w=v.clientWidth,h=v.clientHeight;if(!busy){const pr=Math.min(devicePixelRatio,2);if(R.domElement.width!=Math.floor(w*pr)||R.domElement.height!=Math.floor(h*pr)){R.setPixelRatio(pr);R.setSize(w,h,false)}}
 const F=tmp||frames[cur],C=F.cam&&(timer||busy)?F.cam:[yaw,pitch,dist],[a,b,c]=C;
-cam.aspect=busy?R.domElement.width/R.domElement.height:w/h;cam.updateProjectionMatrix();cam.position.set(c*Math.sin(a)*Math.cos(b),16+c*Math.sin(b),c*Math.cos(a)*Math.cos(b));cam.lookAt(0,16,0);
+cam.aspect=busy?R.domElement.width/R.domElement.height:w/h;cam.updateProjectionMatrix();const bgHeight=800*Math.tan(cam.fov*D/2);bgPlane.scale.set(bgHeight*cam.aspect,bgHeight,1);cam.position.set(c*Math.sin(a)*Math.cos(b),16+c*Math.sin(b),c*Math.cos(a)*Math.cos(b));cam.lookAt(0,16,0);
 blocks(F.blocks);models.forEach((m,i)=>pose(m,P(F,i)));if(tc.object!==man.p[sel])tc.attach(man.p[sel]);const posing=$('tool').value=='pose';tc.enabled=posing;tc.visible=posing&&grid.visible&&!timer&&!busy;ghost.root.visible=onion&&cur>0&&!timer&&!busy;if(cur>0)pose(ghost,P(frames[cur-1]));R.render(scene,cam)}
 
 let ver=0,tjob=0,pend=0;
@@ -226,20 +296,34 @@ range.onchange=changed;
 number.onchange=()=>{push();range.value=number.value;const v=[...arr];v[i]=+number.value||0;setVal(v);draw();changed()};
 S.append(l)});
 ['gx','gy','gc'].forEach((id,i)=>$(id).value=f.eye[i])}
-const project=()=>{keep();return JSON.stringify({frames,players,actors:A.map(a=>({slim:a.slim,cfg:a.cfg,skin:a.skin.toDataURL()})),item:itemC.toDataURL(),fps:$('fps').value})};
+const project=()=>{keep();return JSON.stringify({frames,players,actors:A.map(a=>({slim:a.slim,cfg:a.cfg,skin:a.skin.toDataURL()})),item:itemC.toDataURL(),fps:$('fps').value,background:backgroundId,backgroundImage:backgroundId==='custom'?customBackgroundData||undefined:undefined})};
 let st=0;
 function saveNow(){clearTimeout(st);st=0;try{localStorage.setItem('pokadr',project())}catch(e){}}
 function save(){clearTimeout(st);st=setTimeout(saveNow,700)}
 addEventListener('pagehide',()=>st&&saveNow());
-const snap=()=>JSON.stringify({frames,cur,players});
+const snap=()=>JSON.stringify({frames,cur,players,background:backgroundId,backgroundImageKey});
 function push(){hist.push(snap());redo=[];if(hist.length>80)hist.shift()}
-function step(from,to){stop();const x=from.pop();if(!x)return;to.push(snap());({frames,cur,players}=JSON.parse(x));if(who>=players)choose(0);else rebuild();go(cur);save()}
+function step(from,to){stop();const x=from.pop();if(!x)return;to.push(snap());const state=JSON.parse(x);frames=state.frames;cur=state.cur;players=state.players;backgroundId=BACKGROUND_IDS.includes(state.background)?state.background:'sky';backgroundImageKey=typeof state.backgroundImageKey=='string'?state.backgroundImageKey:'';customBackgroundData=bgCache.get(backgroundImageKey)?.data||'';renderBackground();if(who>=players)choose(0);else rebuild();go(cur);save()}
 function changed(){thumbs();save()}
 function go(i){cur=Math.max(0,Math.min(frames.length-1,i));if(frames[cur].cam)[yaw,pitch,dist]=frames[cur].cam;draw();ui();$('frames').children[cur].scrollIntoView({block:'nearest',inline:'nearest'})}
 function edit(fn){stop();push();fn();thumbs();go(cur);save()}
+const SCENE_PRESETS={
+forest:{title:'Лес',background:'forest',blocks:[[-3,0,-4,1],[-3,1,-4,5],[-3,2,-4,9],[-4,2,-4,9],[-2,2,-4,9],[3,0,-4,1],[3,1,-4,5],[3,2,-4,9],[2,2,-4,9],[4,2,-4,9],[-4,0,1,9],[4,0,1,9]]},
+beach:{title:'Пляж',background:'beach',blocks:[[-3,0,-4,7],[-3,1,-4,5],[-3,2,-4,9],[-4,2,-4,9],[-2,2,-4,9],[3,0,-4,7],[3,1,-4,5],[3,2,-4,9],[2,2,-4,9],[4,2,-4,9],[-4,0,1,7],[4,0,1,7]]},
+sunset:{title:'Закат',background:'sunset',blocks:[[-4,0,-2,2],[-3,0,-2,3],[-2,0,-2,2],[2,0,-2,2],[3,0,-2,3],[4,0,-2,2],[-4,0,1,2],[4,0,1,2]]},
+cave:{title:'Пещера',background:'cave',blocks:[[-4,0,-2,2],[-4,1,-2,2],[-4,2,-2,2],[-4,3,-2,2],[-3,3,-2,3],[4,0,-2,2],[4,1,-2,2],[4,2,-2,2],[4,3,-2,2],[3,3,-2,3],[-3,0,1,2],[3,0,1,2],[-2,0,-3,8],[2,0,-3,8]]}
+};
+function applyScene(name){const preset=SCENE_PRESETS[name];if(!preset)return;edit(()=>{backgroundId=preset.background;frames.forEach(f=>f.blocks=preset.blocks.map(block=>[...block]));renderBackground()});say(`Сцена «${preset.title}» готова — можно сразу проигрывать.`)}
+document.querySelectorAll('[data-scene]').forEach(button=>button.onclick=()=>applyScene(button.dataset.scene));
+$('background').onchange=e=>{const id=e.target.value;if(id==='custom'&&!customBackgroundData){$('backgroundFile').click();return}edit(()=>renderBackground(id));save()};
+$('backgroundFile').onchange=async e=>{const file=e.target.files[0];e.target.value='';if(!file){$('background').value=backgroundId;return}
+if(file.size>12*1024*1024){$('background').value=backgroundId;say('Изображение слишком большое. Выбери файл до 12 МБ.');return}
+push();try{await cacheBackgroundImage(await read(file,'readAsDataURL'));renderBackground('custom');draw();save();say('Фон загружен.')}catch(error){$('background').value=backgroundId;say('Не удалось открыть изображение фона. Попробуй другой файл.')}};
+$('clearBlocks').onclick=()=>edit(()=>frames.forEach(f=>f.blocks=[]));
+$('allFrames').onclick=()=>setAllFrames(!allFrames);
 for(const k in NAMES){const b=document.createElement('button');let n=0;for(let u=UP[k];u;u=UP[u])n++;b.textContent=NAMES[k];b.dataset.k=k;b.style.marginLeft=n*14+'px';b.onclick=e=>pick(k,e.shiftKey||e.ctrlKey||e.metaKey);$('parts').append(b)}
 $('multi').onclick=e=>{multi=!multi;e.target.classList.toggle('on',multi)};
-['gx','gy','gc'].forEach((id,i)=>{const e=$(id);e.onpointerdown=push;e.oninput=()=>{P(frames[cur]).eye[i]=+e.value;draw()};e.onchange=changed});
+['gx','gy','gc'].forEach((id,i)=>{const e=$(id);let previous=+e.value;e.onpointerdown=()=>{previous=+e.value;push()};e.oninput=()=>{const next=+e.value,delta=next-previous;for(const frame of allFrames?frames:[frames[cur]])P(frame).eye[i]=Math.max(i==2?0:-1,Math.min(1,P(frame).eye[i]+delta));previous=next;draw()};e.onchange=changed});
 function syncCfg(){$('eon').checked=cfg.eyes;$('erow').value=cfg.row;$('eh').value=cfg.h;$('ec').value=cfg.color;$('hand').value=cfg.hand}
 function setCfg(){cfg={eyes:$('eon').checked,row:+$('erow').value,h:+$('eh').value,color:$('ec').value,hand:$('hand').value};rebuild();save()}
 ['eon','erow','eh','ec','hand'].forEach(id=>$(id).onchange=setCfg);
@@ -319,9 +403,9 @@ $('add').onclick=()=>edit(()=>{frames.splice(cur+1,0,JSON.parse(JSON.stringify(f
 $('del').onclick=()=>edit(()=>{frames.splice(cur,1);if(!frames.length)frames=[fresh()];cur=Math.min(cur,frames.length-1)});
 const move=d=>{const j=cur+d;if(frames[j])edit(()=>{[frames[cur],frames[j]]=[frames[j],frames[cur]];cur=j})};
 $('left').onclick=()=>move(-1);$('right').onclick=()=>move(1);
-$('reset').onclick=()=>edit(()=>{const f=P(frames[cur]);for(const k of sels){f.rot[k]=[0,0,0];f.off[k]=[0,0,0];if(k=='root')f.pos=[0,0,0]}});
+$('reset').onclick=()=>edit(()=>{for(const frame of allFrames?frames:[frames[cur]]){const f=P(frame);for(const k of sels){f.rot[k]=[0,0,0];f.off[k]=[0,0,0];if(k=='root')f.pos=[0,0,0]}}});
 $('clear').onclick=()=>{if(!confirm('Начать новый проект? Все кадры, скины и настройки будут сброшены.'))return;
-stop();frames=[fresh()];cur=0;players=1;who=0;hist=[];redo=[];clip=null;tmp=null;smooth=false;layer=true;onion=true;multi=false;sels=new Set(['rarm']);sel='rarm';yaw=.5;pitch=.15;dist=90;mode='rotate';
+stop();frames=[fresh()];cur=0;players=1;who=0;hist=[];redo=[];clip=null;tmp=null;smooth=false;layer=true;onion=true;multi=false;sels=new Set(['rarm']);sel='rarm';yaw=.5;pitch=.15;dist=90;mode='rotate';backgroundId='sky';customBackgroundData='';backgroundImageKey='';renderBackground();setAllFrames(false);
 for(let i=0;i<A.length;i++){use(i);defaultSkin(A[i].color);tex.needsUpdate=true;Object.assign(A[i],{slim:false,cfg:newCfg()})}
 skinUndo.length=0;skinRedo.length=0;
 ix.clearRect(0,0,16,16);use(0);$('who').innerHTML='<option value="0">Игрок 1</option>';$('fps').value='12';$('tool').value='pose';$('block').value='0';$('all').checked=true;$('slim').classList.remove('on');$('layer').classList.add('on');$('onion').classList.add('on');$('multi').classList.remove('on');$('smooth').classList.remove('on');$('smooth').textContent='Плавность: выкл';tc.setMode('rotate');syncCfg();showPad();rebuild();saveNow();say('Новый проект готов.')};
@@ -351,7 +435,7 @@ $('smooth').onclick=e=>{stop();smooth=!smooth;e.target.classList.toggle('on',smo
 $('between').onchange=()=>{stop();draw()};
 $('copy').onclick=()=>{clip=JSON.stringify(frames[cur]);say('Кадр '+(cur+1)+' скопирован.')};
 $('paste').onclick=()=>clip?edit(()=>{frames.splice(cur+1,0,JSON.parse(clip));cur++}):say('Сначала скопируй кадр.');
-$('mirror').onclick=()=>edit(()=>{const f=P(frames[cur]),o=JSON.parse(JSON.stringify(f)),pair={rarm:'larm',larm:'rarm',rleg:'lleg',lleg:'rleg',relbow:'lelbow',lelbow:'relbow',rknee:'lknee',lknee:'rknee'};for(const k in NAMES){const j=pair[k]||k,r=o.rot[j],p=o.off[j];f.rot[k]=[r[0],-r[1],-r[2]];f.off[k]=[-p[0],p[1],p[2]]}f.pos[0]=-o.pos[0];f.eye[0]=-o.eye[0]});
+$('mirror').onclick=()=>edit(()=>{for(const frame of allFrames?frames:[frames[cur]]){const f=P(frame),o=JSON.parse(JSON.stringify(f)),pair={rarm:'larm',larm:'rarm',rleg:'lleg',lleg:'rleg',relbow:'lelbow',lelbow:'relbow',rknee:'lknee',lknee:'rknee'};for(const k in NAMES){const j=pair[k]||k,r=o.rot[j],p=o.off[j];f.rot[k]=[r[0],-r[1],-r[2]];f.off[k]=[-p[0],p[1],p[2]]}f.pos[0]=-o.pos[0];f.eye[0]=-o.eye[0]}});
 document.querySelectorAll('.file').forEach(l=>l.onkeydown=e=>{if(e.key=='Enter')l.firstElementChild.click()});
 
 const say=t=>$('msg').textContent=t;
@@ -365,6 +449,8 @@ $('skin').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
 async function apply(d){const ok=a=>Array.isArray(a)&&a.length==3&&a.every(Number.isFinite),good=f=>!f||ok(f.pos)&&Object.values({...f.rot}).every(ok)&&Object.values({...f.off}).every(ok);
 const blocksOk=b=>b===undefined||Array.isArray(b)&&b.every(c=>Array.isArray(c)&&c.length==4&&c.every(Number.isInteger)&&BM[c[3]]);
 if(!d.frames?.length||!d.frames.every(f=>f.pos&&good(f)&&good(f.p2)&&good(f.p3)&&blocksOk(f.blocks)))throw 0;
+customBackgroundData='';backgroundImageKey='';if(typeof d.backgroundImage=='string'&&d.backgroundImage.startsWith('data:image/'))await cacheBackgroundImage(d.backgroundImage);
+backgroundId=BACKGROUND_IDS.includes(d.background)?d.background:'sky';if(backgroundId==='custom'&&!customBackgroundData)backgroundId='sky';renderBackground();
 const norm=(f,b)=>f?{pos:f.pos,rot:{...b.rot,...f.rot},off:{...b.off,...f.off},eye:ok(f.eye)?f.eye:b.eye}:b;
 const acts=d.actors||[{skin:d.skin,slim:d.slim,cfg:d.cfg}];
 for(let i=0;i<3;i++){const a=acts[i]||{};use(i);defaultSkin(A[i].color);tex.needsUpdate=true;if(a.skin?.startsWith('data:image/png'))await setSkin(a.skin);Object.assign(A[i],{slim:!!a.slim,cfg:{...newCfg(),...a.cfg}})}
@@ -377,14 +463,14 @@ $('open').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)r
 let dl=null;window.claude?.use?.('downloads').then(d=>dl=d);
 async function give(filename,data){try{if(dl)await dl.save({filename,data});else{const url=URL.createObjectURL(data),a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}say('Файл готов: '+filename)}catch(e){say('Не удалось сохранить файл ('+(e.code||e.message)+'). Открой страницу в браузере и попробуй ещё раз.')}}
 async function video(green){if(!window.MediaRecorder||!R.domElement.captureStream)return say('Этот браузер не умеет записывать видео. Попробуй Chrome.');
-stop();busy=true;const was=cur,type=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t));
+stop();busy=true;const was=cur,wasBackground=backgroundId,type=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t));
 if(!type){busy=false;return say('Этот браузер не поддерживает запись в доступном формате видео.')}
-scene.background=new THREE.Color(green?0x00ff00:0x9bd0cf);grid.visible=!green;cur=0;const tall=$('view').clientHeight>$('view').clientWidth;R.setPixelRatio(1);R.setSize(tall?720:1280,tall?1280:720,false);draw();say('Записываю видео, подожди…');
+renderBackground(green?'chroma':backgroundId);grid.visible=!green;cur=0;const tall=$('view').clientHeight>$('view').clientWidth;R.setPixelRatio(1);R.setSize(tall?720:1280,tall?1280:720,false);draw();say('Записываю видео, подожди…');
 const rec=new MediaRecorder(R.domElement.captureStream(60),{mimeType:type,videoBitsPerSecond:8e6}),parts=[];rec.ondataavailable=e=>parts.push(e.data);
 const done=new Promise(ok=>rec.onstop=ok);rec.start();
 const q=seq(false),ms=1000/($('fps').value*steps()),total=Math.max(q.length*ms,3000),t0=performance.now();
 for(let t=0;t<total;t=performance.now()-t0){tmp=q[Math.floor(t/ms)%q.length].f;draw();await new Promise(ok=>setTimeout(ok,30))}tmp=null;
-rec.stop();await done;scene.background=null;grid.visible=true;busy=false;$('view').sz=null;go(was);
+rec.stop();await done;renderBackground(wasBackground);grid.visible=true;busy=false;$('view').sz=null;go(was);
 await give('berry-animation.'+(type.includes('mp4')?'mp4':'webm'),new Blob(parts,{type}))}
 $('exp').onchange=e=>{const v=e.target.value;e.target.value='';if(busy)return;
 if(v=='json')give('berry-project.json',new Blob([project()],{type:'application/json'}));
