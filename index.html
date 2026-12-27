@@ -33,7 +33,7 @@ input[type=number]{width:100%;font:inherit;color:var(--ink);background:var(--bg)
 <label class="file" tabindex="0">Загрузить скин<input type="file" id="skin" accept="image/png"></label>
 <button id="slim">Тонкие руки</button><button id="layer" class="on">2-й слой</button>
 <button id="undo">↶ Вернуть</button><button id="redo">↷ Повторить</button>
-<button id="demo">Пример ходьбы</button>
+<button id="demo">Пример ходьбы</button><button id="clear">Новый проект</button>
 <select id="exp" aria-label="Экспорт"><option value="">Сохранить…</option><option value="video">Видео анимации</option><option value="green">Видео на зелёном фоне</option><option value="png">Кадр в PNG</option><option value="json">Проект (JSON)</option></select>
 <label class="file" tabindex="0">Открыть проект<input type="file" id="open" accept=".json"></label>
 </header>
@@ -190,6 +190,10 @@ $('del').onclick=()=>edit(()=>{frames.splice(cur,1);if(!frames.length)frames=[fr
 const move=d=>{const j=cur+d;if(frames[j])edit(()=>{[frames[cur],frames[j]]=[frames[j],frames[cur]];cur=j})};
 $('left').onclick=()=>move(-1);$('right').onclick=()=>move(1);
 $('reset').onclick=()=>edit(()=>{const f=P(frames[cur]);for(const k of sels){f.rot[k]=[0,0,0];f.off[k]=[0,0,0];if(k=='root')f.pos=[0,0,0]}});
+$('clear').onclick=()=>{if(!confirm('Начать новый проект? Все кадры, скины и настройки будут сброшены.'))return;
+stop();frames=[fresh()];cur=0;players=1;who=0;hist=[];redo=[];clip=null;tmp=null;smooth=false;layer=true;onion=true;multi=false;sels=new Set(['rarm']);sel='rarm';yaw=.5;pitch=.15;dist=90;mode='rotate';
+for(let i=0;i<A.length;i++){use(i);defaultSkin(A[i].color);tex.needsUpdate=true;Object.assign(A[i],{slim:false,cfg:newCfg()})}
+ix.clearRect(0,0,16,16);use(0);$('who').innerHTML='<option value="0">Игрок 1</option>';$('fps').value='12';$('tool').value='pose';$('block').value='0';$('all').checked=true;$('slim').classList.remove('on');$('layer').classList.add('on');$('onion').classList.add('on');$('multi').classList.remove('on');$('smooth').classList.remove('on');$('smooth').textContent='Плавность: выкл';tc.setMode('rotate');syncCfg();showPad();rebuild();saveNow();say('Новый проект готов.')};
 $('undo').onclick=()=>step(hist,redo);$('redo').onclick=()=>step(redo,hist);
 $('who').onchange=e=>choose(+e.target.value);
 function count(n){stop();push();players=n;$('who').innerHTML=[1,2,3].slice(0,n).map(i=>`<option value="${i-1}">Игрок ${i}</option>`).join('');choose(Math.min(who,n-1));save()}
