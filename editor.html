@@ -28,7 +28,13 @@ aside{width:270px;overflow:auto;background:var(--panel);padding:10px}
 label.s{display:grid;grid-template-columns:20px 1fr 56px;align-items:center;gap:6px;margin-top:8px}
 label.s input[type=range]{accent-color:var(--ink)}
 label.s input[type=number]{width:56px;text-align:center}
-#skinCanvas{display:block;width:100%;max-width:240px;aspect-ratio:1;image-rendering:pixelated;touch-action:none;border:2px solid var(--line);background:repeating-conic-gradient(#8886 0 25%,transparent 0 50%) 0 0/12.5% 12.5%;cursor:crosshair}
+#skinCanvas{display:block;flex:none;image-rendering:pixelated;touch-action:none;border:2px solid var(--line);background:repeating-conic-gradient(#8886 0 25%,transparent 0 50%) 0 0/12.5% 12.5%;cursor:crosshair}
+.skin-canvas-wrap{max-width:100%;max-height:38vh;overflow:auto;border:1px solid var(--line);overscroll-behavior:contain}
+.skin-zoom{display:flex;align-items:center;gap:8px;margin:8px 0}.skin-zoom input{flex:1;min-width:60px}
+.skin-color-square{display:block;width:100%;max-width:240px;height:150px;touch-action:none;cursor:crosshair;border:1px solid var(--line)}
+.skin-palette{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+.skin-swatch{width:25px;height:25px;padding:0;border:2px solid var(--panel);outline:1px solid var(--line);border-radius:3px}
+.skin-swatch:hover,.skin-swatch:focus-visible{transform:scale(1.12);outline:2px solid var(--ink)}
 .skin-tools{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:8px 0}
 .skin-tools button{padding:5px 3px;font-size:12px}
 .skin-tools button.on,.skin-layer button.on{background:var(--sel);border-color:var(--ink)}
@@ -75,15 +81,21 @@ body.skin-mode #skinStudio>summary{display:none}
 <button id="skinBrush" class="on" aria-pressed="true" title="Кисть (B)">Кисть</button><button id="skinEraser" aria-pressed="false" title="Ластик (E)">Ластик</button><button id="skinPicker" aria-pressed="false" title="Пипетка (I)">Пипетка</button>
 </div>
 <label class="skin-setting">Цвет <input type="color" id="skinColor" value="#9bd0cf" aria-label="Цвет кисти для скина"></label>
+<label class="skin-setting">Оттенок <input type="range" id="skinHue" min="0" max="360" value="178" aria-label="Оттенок цвета"></label>
+<canvas id="skinColorSquare" class="skin-color-square" width="160" height="100" aria-label="Выбор насыщенности и яркости цвета"></canvas>
+<strong class="skin-hint">Палитра</strong><div id="skinPalette" class="skin-palette" aria-label="Палитра цветов"></div>
+<strong class="skin-hint">Недавние цвета</strong><div id="skinRecent" class="skin-palette" aria-label="Недавние цвета"></div>
 <label class="skin-setting">Прозрачность <input type="range" id="skinOpacity" min="0" max="100" value="100"><output id="skinOpacityValue">100%</output></label>
 <label class="skin-setting">Размер кисти <select id="skinSize" aria-label="Размер кисти"><option>1</option><option>2</option><option>3</option><option>5</option></select> px</label>
 <div class="skin-layer" role="group" aria-label="Слой для рисования на модели">
 <button id="skinBase" class="on" aria-pressed="true">Основной слой</button><button id="skinOuter" aria-pressed="false">Второй слой</button>
 </div>
 <label><input type="checkbox" id="paintModel"> Рисовать прямо на модели</label>
-<canvas id="skinCanvas" width="64" height="64" aria-label="UV-текстура скина 64 на 64"></canvas>
+<label><input type="checkbox" id="skinOrbit"> Вращать модель перетаскиванием</label>
+<label class="skin-zoom">Масштаб UV <input type="range" id="skinZoom" min="1" max="8" value="4"><output id="skinZoomValue">4×</output></label>
+<div class="skin-canvas-wrap"><canvas id="skinCanvas" width="64" height="64" aria-label="UV-текстура скина 64 на 64"></canvas></div>
 <div class="skin-actions"><button id="skinUndo">↶ Отменить</button><button id="skinRedo">↷ Повторить</button><button id="skinExport" class="go">Скачать PNG</button></div>
-<p class="skin-hint">UV-холст показывает всю текстуру 64×64. Переключатель слоя задаёт слой для рисования по модели; для второго слоя включи «2-й слой».</p>
+<p class="skin-hint">UV-холст можно увеличить ползунком. Включи «Вращать модель», чтобы поворачивать её перетаскиванием, не рисуя. Для второго слоя включи «2-й слой» в режиме анимации.</p>
 </details>
 <details><summary>Предмет 16×16</summary>
 <canvas id="pad" width="16" height="16" aria-label="Холст предмета"></canvas>
@@ -233,38 +245,64 @@ function setCfg(){cfg={eyes:$('eon').checked,row:+$('erow').value,h:+$('eh').val
 ['eon','erow','eh','ec','hand'].forEach(id=>$(id).onchange=setCfg);
 const pad=$('pad'),px=pad.getContext('2d');let paint=false,erase=false;
 const skinCanvas=$('skinCanvas'),skinCtx=skinCanvas.getContext('2d',{willReadFrequently:true});
+const skinColorSquare=$('skinColorSquare'),skinColorCtx=skinColorSquare.getContext('2d'),skinPaletteColors=['#f4f4f4','#161616','#e53935','#ff9800','#ffeb3b','#4caf50','#00bcd4','#2196f3','#673ab7','#e91e63','#795548','#9bd0cf'];
+let skinHue=178,skinSaturation=.27,skinBrightness=.82,skinZoom=4,skinColorDragging=false,skinRecentColors=[];
+try{const saved=JSON.parse(localStorage.getItem('berrySkinRecentColors')||'[]');if(Array.isArray(saved))skinRecentColors=saved.filter(c=>typeof c=='string'&&/^#[0-9a-f]{6}$/i.test(c)).slice(0,10)}catch(e){}
 const skinStudio=$('skinStudio'),skinModeToggle=$('skinModeToggle');let skinStudioWasOpen=false,skinPaintWasChecked=false;
 function setSkinMode(active){
-if(active){stop();skinStudioWasOpen=skinStudio.open;skinPaintWasChecked=$('paintModel').checked;skinStudio.open=true;$('tool').value='pose';$('paintModel').checked=true}
+if(active){stop();skinStudioWasOpen=skinStudio.open;skinPaintWasChecked=$('paintModel').checked;skinStudio.open=true;$('tool').value='pose';$('paintModel').checked=true;$('skinOrbit').checked=false}
 document.body.classList.toggle('skin-mode',active);skinModeToggle.setAttribute('aria-pressed',String(active));
 skinModeToggle.textContent=active?'← К анимации':'🎨 Рисование скина';
-if(!active){skinStudio.open=skinStudioWasOpen;$('paintModel').checked=skinPaintWasChecked}
+if(!active){skinStudio.open=skinStudioWasOpen;$('paintModel').checked=skinPaintWasChecked;$('skinOrbit').checked=false}
 say(active?'Режим рисования скинов. Рисуй на UV-холсте или прямо на модели.':'Режим анимации.');
 draw();
 }
 skinModeToggle.onclick=()=>setSkinMode(!document.body.classList.contains('skin-mode'));
 function drawSkinAtlas(){skinCtx.clearRect(0,0,64,64);skinCtx.drawImage(skin,0,0);skinCtx.imageSmoothingEnabled=false}
+function hsvHex(h,s,v){const f=(n,k=(n+h/60)%6)=>v-v*s*Math.max(Math.min(k,4-k,1),0);return'#'+[f(5),f(3),f(1)].map(c=>Math.round(c*255).toString(16).padStart(2,'0')).join('')}
+function hexHsv(hex){const c=hex.match(/[0-9a-f]{2}/gi).map(n=>parseInt(n,16)/255),max=Math.max(...c),min=Math.min(...c),d=max-min;let h=0;
+if(d)h=max==c[0]?60*((c[1]-c[2])/d%6):max==c[1]?60*((c[2]-c[0])/d+2):60*((c[0]-c[1])/d+4);
+return[(h+360)%360,max?d/max:0,max]}
+function drawSkinColorSquare(){const c=skinColorCtx,w=skinColorSquare.width,h=skinColorSquare.height;c.clearRect(0,0,w,h);c.fillStyle=`hsl(${skinHue},100%,50%)`;c.fillRect(0,0,w,h);
+let g=c.createLinearGradient(0,0,w,0);g.addColorStop(0,'#fff');g.addColorStop(1,'#fff0');c.fillStyle=g;c.fillRect(0,0,w,h);
+g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#0000');g.addColorStop(1,'#000');c.fillStyle=g;c.fillRect(0,0,w,h);
+const x=skinSaturation*w,y=(1-skinBrightness)*h;c.beginPath();c.arc(x,y,5,0,Math.PI*2);c.strokeStyle=skinBrightness>.55?'#111':'#fff';c.lineWidth=2;c.stroke()}
+function syncSkinColor(hex){$('skinColor').value=hex;[skinHue,skinSaturation,skinBrightness]=hexHsv(hex);$('skinHue').value=Math.round(skinHue);drawSkinColorSquare()}
+function rememberSkinColor(hex=$('skinColor').value){if(!/^#[0-9a-f]{6}$/i.test(hex))return;skinRecentColors=[hex.toLowerCase(),...skinRecentColors.filter(c=>c.toLowerCase()!=hex.toLowerCase())].slice(0,10);
+try{localStorage.setItem('berrySkinRecentColors',JSON.stringify(skinRecentColors))}catch(e){}renderSkinPalette()}
+function renderSkinPalette(){for(const [id,colors] of [['skinPalette',skinPaletteColors],['skinRecent',skinRecentColors]]){const el=$(id);el.replaceChildren();for(const color of colors){const b=document.createElement('button');b.type='button';b.className='skin-swatch';b.style.backgroundColor=color;b.title=color;b.setAttribute('aria-label','Выбрать цвет '+color);b.onclick=()=>{syncSkinColor(color);rememberSkinColor(color)};el.append(b)}}}
+function colorSquareAt(e){const r=skinColorSquare.getBoundingClientRect(),x=Math.max(0,Math.min(1,(e.clientX-r.left-skinColorSquare.clientLeft)/skinColorSquare.clientWidth)),y=Math.max(0,Math.min(1,(e.clientY-r.top-skinColorSquare.clientTop)/skinColorSquare.clientHeight));
+skinSaturation=x;skinBrightness=1-y;const hex=hsvHex(skinHue,skinSaturation,skinBrightness);$('skinColor').value=hex;drawSkinColorSquare()}
+function setSkinZoom(value){skinZoom=Math.max(1,Math.min(8,+value));skinCanvas.style.width=skinCanvas.style.height=`${64*skinZoom}px`;$('skinZoomValue').value=skinZoom+'×'}
+skinColorSquare.onpointerdown=e=>{e.preventDefault();skinColorDragging=true;skinColorSquare.setPointerCapture(e.pointerId);colorSquareAt(e)};
+skinColorSquare.onpointermove=e=>{if(skinColorDragging)colorSquareAt(e)};
+skinColorSquare.onpointerup=skinColorSquare.onpointercancel=()=>{if(skinColorDragging)rememberSkinColor();skinColorDragging=false};
+$('skinColor').oninput=e=>syncSkinColor(e.target.value);$('skinColor').onchange=e=>{syncSkinColor(e.target.value);rememberSkinColor(e.target.value)};
+$('skinHue').oninput=e=>{skinHue=+e.target.value;$('skinColor').value=hsvHex(skinHue,skinSaturation,skinBrightness);drawSkinColorSquare()};
+$('skinHue').onchange=()=>rememberSkinColor();
+$('skinZoom').oninput=e=>setSkinZoom(e.target.value);
+renderSkinPalette();syncSkinColor($('skinColor').value);setSkinZoom($('skinZoom').value);
 function setSkinTool(tool){skinTool=tool;for(const [id,name] of [['skinBrush','brush'],['skinEraser','eraser'],['skinPicker','picker']]){$(id).classList.toggle('on',name==tool);$(id).setAttribute('aria-pressed',String(name==tool))}}
 function setSkinLayer(which){skinLayer=which;$('skinBase').classList.toggle('on',which=='base');$('skinOuter').classList.toggle('on',which=='outer');$('skinBase').setAttribute('aria-pressed',String(which=='base'));$('skinOuter').setAttribute('aria-pressed',String(which=='outer'))}
 function recordSkinUndo(){skinUndo.push(sx.getImageData(0,0,64,64));if(skinUndo.length>40)skinUndo.shift();skinRedo.length=0}
 function commitSkinEdit(){skinLastPixel=null;tex.needsUpdate=true;drawSkinAtlas();rebuild();save()}
 function setSkinPixel(cx,cy){const size=+$('skinSize').value,half=Math.floor(size/2),rgb=$('skinColor').value,opacity=+$('skinOpacity').value/100;
 for(let y=cy-half;y<cy-half+size;y++)for(let x=cx-half;x<cx-half+size;x++){if(x<0||x>63||y<0||y>63)continue;sx.clearRect(x,y,1,1);if(skinTool!='eraser'&&opacity){sx.fillStyle=rgb;sx.globalAlpha=opacity;sx.fillRect(x,y,1,1)}}sx.globalAlpha=1}
-function drawSkinSegment(x,y){x=Math.max(0,Math.min(63,x));y=Math.max(0,Math.min(63,y));if(skinTool=='picker'){const c=sx.getImageData(x,y,1,1).data;if(c[3]){$('skinColor').value='#'+[c[0],c[1],c[2]].map(v=>v.toString(16).padStart(2,'0')).join('');$('skinOpacity').value=Math.round(c[3]/255*100);$('skinOpacityValue').value=$('skinOpacity').value+'%'}return}
+function drawSkinSegment(x,y){x=Math.max(0,Math.min(63,x));y=Math.max(0,Math.min(63,y));if(skinTool=='picker'){const c=sx.getImageData(x,y,1,1).data;if(c[3]){const hex='#'+[c[0],c[1],c[2]].map(v=>v.toString(16).padStart(2,'0')).join('');syncSkinColor(hex);rememberSkinColor(hex);$('skinOpacity').value=Math.round(c[3]/255*100);$('skinOpacityValue').value=$('skinOpacity').value+'%'}return}
 if(skinLastPixel){let{x:x0,y:y0}=skinLastPixel,dx=Math.abs(x-x0),sxdir=x0<x?1:-1,dy=-Math.abs(y-y0),sydir=y0<y?1:-1,err=dx+dy;while(true){setSkinPixel(x0,y0);if(x0==x&&y0==y)break;const e2=2*err;if(e2>=dy){err+=dy;x0+=sxdir}if(e2<=dx){err+=dx;y0+=sydir}}}else setSkinPixel(x,y);
 skinLastPixel={x,y};tex.needsUpdate=true;drawSkinAtlas()}
 function uvPixel(uv){return[Math.max(0,Math.min(63,Math.floor(uv.x*64))),Math.max(0,Math.min(63,Math.floor((1-uv.y)*64)))]}
-function skinCanvasPixel(e){const r=skinCanvas.getBoundingClientRect();return[Math.max(0,Math.min(63,Math.floor((e.clientX-r.left)/r.width*64))),Math.max(0,Math.min(63,Math.floor((e.clientY-r.top)/r.height*64)))]}
+function skinCanvasPixel(e){const r=skinCanvas.getBoundingClientRect();return[Math.max(0,Math.min(63,Math.floor((e.clientX-r.left-skinCanvas.clientLeft)/skinCanvas.clientWidth*64))),Math.max(0,Math.min(63,Math.floor((e.clientY-r.top-skinCanvas.clientTop)/skinCanvas.clientHeight*64)))]}
 function beginModelSkinStroke(e){if(!$('paintModel').checked||$('tool').value!='pose')return false;const r=view.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);
 const hits=ray.intersectObject(models[who].root,true),hit=hits.find(h=>h.object.userData.skinLayer==skinLayer);
 if(!hit){if(skinLayer=='outer'&&!layer)say('Включи «2-й слой», чтобы рисовать по нему.');return false}
-stop();if(skinTool=='picker'){drawSkinSegment(...uvPixel(hit.uv));return true}recordSkinUndo();skinStroke=true;drawSkinSegment(...uvPixel(hit.uv));return true}
+stop();if(skinTool=='picker'){drawSkinSegment(...uvPixel(hit.uv));return true}if(skinTool=='brush')rememberSkinColor();recordSkinUndo();skinStroke=true;drawSkinSegment(...uvPixel(hit.uv));return true}
 function modelSkinAt(e){const r=view.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);
 const hit=ray.intersectObject(models[who].root,true).find(h=>h.object.userData.skinLayer==skinLayer);if(hit)drawSkinSegment(...uvPixel(hit.uv))}
 for(const [id,tool] of [['skinBrush','brush'],['skinEraser','eraser'],['skinPicker','picker']])$(id).onclick=()=>setSkinTool(tool);
 for(const [id,which] of [['skinBase','base'],['skinOuter','outer']])$(id).onclick=()=>setSkinLayer(which);
 $('skinOpacity').oninput=e=>$('skinOpacityValue').value=e.target.value+'%';
-skinCanvas.onpointerdown=e=>{e.preventDefault();skinCanvas.setPointerCapture(e.pointerId);const[x,y]=skinCanvasPixel(e);if(skinTool=='picker'){drawSkinSegment(x,y);return}recordSkinUndo();skinStroke=true;drawSkinSegment(x,y)};
+skinCanvas.onpointerdown=e=>{e.preventDefault();skinCanvas.setPointerCapture(e.pointerId);const[x,y]=skinCanvasPixel(e);if(skinTool=='picker'){drawSkinSegment(x,y);return}if(skinTool=='brush')rememberSkinColor();recordSkinUndo();skinStroke=true;drawSkinSegment(x,y)};
 skinCanvas.onpointermove=e=>{if(!skinStroke)return;const[x,y]=skinCanvasPixel(e);drawSkinSegment(x,y)};
 skinCanvas.onpointerup=skinCanvas.onpointercancel=()=>{if(!skinStroke)return;skinStroke=false;commitSkinEdit()};
 $('skinUndo').onclick=()=>{const previous=skinUndo.pop();if(!previous)return;skinRedo.push(sx.getImageData(0,0,64,64));sx.putImageData(previous,0,0);commitSkinEdit()};
@@ -355,8 +393,10 @@ if(v=='video'||v=='green')video(v=='green')};
 
 const view=$('view'),ray=new THREE.Raycaster(),ptr=new Map();let drag=null,pinch=0;
 view.onpointerdown=e=>{if(busy||tc.dragging)return;view.setPointerCapture(e.pointerId);ptr.set(e.pointerId,e);if(ptr.size>1){drag=null;pinch=0;return}
+const skinMode=document.body.classList.contains('skin-mode');
+if(skinMode&&$('paintModel').checked&&!$('skinOrbit').checked&&beginModelSkinStroke(e)){drag=null;draw();return}
+if(skinMode){stop();drag={hit:null,i:-1,part:null,dist:0,orbit:true};draw();return}
 if(beginModelSkinStroke(e)){drag=null;draw();return}
-if(document.body.classList.contains('skin-mode')&&$('paintModel').checked){drag=null;return}
 const r=view.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);
 const hit=ray.intersectObjects([...models.map(m=>m.root),world,floor],true)[0];stop();let o=hit?.object,i=-1;while(o&&i<0){i=models.findIndex(m=>m.root===o);o=o.parent}drag={hit,i,part:hit?.object.userData.part,dist:0};draw()};
 view.onpointermove=e=>{const o=ptr.get(e.pointerId);if(!o)return;const dx=e.clientX-o.clientX,dy=e.clientY-o.clientY;ptr.set(e.pointerId,e);if(skinStroke){modelSkinAt(e);return}
