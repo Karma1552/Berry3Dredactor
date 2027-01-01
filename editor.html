@@ -120,11 +120,13 @@ body.skin-mode #skinStudio>summary{display:none}
 <canvas id="pad" width="16" height="16" aria-label="Холст предмета"></canvas>
 <p><input type="color" id="pc" value="#9bd0cf" aria-label="Цвет кисти"> <button id="erase">Ластик</button> <button id="wipe">Очистить</button></p>
 <p><label class="file" tabindex="0">Загрузить PNG<input type="file" id="itemfile" accept="image/*"></label> <select id="hand" aria-label="Где предмет"><option value="none">Скрыт</option><option value="right">В правой руке</option><option value="left">В левой руке</option><option value="free">Отдельно</option></select></p></details>
+<p><button id="previousPose" title="Скопировать позу выбранных частей из предыдущего кадра">Как в предыдущем кадре</button></p>
 <p><button id="reset">Сбросить часть</button></p></aside></main>
 <div class="bar"><button class="go" id="play">▶ Играть</button><button class="go" id="add">+ Новый кадр</button>
 <button id="copy">Копировать</button><button id="paste">Вставить</button><button id="mirror">Отзеркалить</button><button id="del">Удалить</button><button id="left" aria-label="Кадр левее">◀</button><button id="right" aria-label="Кадр правее">▶</button>
 <button id="onion" class="on">Тень прошлого кадра</button>
-<label>Кадров/с <select id="fps"><option>4</option><option>8</option><option selected>12</option><option>24</option></select></label><button id="smooth">Плавность: выкл</button><label>Промежуточных <select id="between"><option>1</option><option selected>3</option><option>5</option></select></label><span id="num"></span></div>
+<label>Режим <select id="animationMode" aria-label="Режим анимации"><option value="frame">Покадровая</option><option value="key">Ключевая</option></select></label>
+<label>Кадров/с <select id="fps"><option>4</option><option>8</option><option selected>12</option><option>24</option></select></label><label>Промежуточных <select id="between"><option>1</option><option selected>3</option><option>5</option></select></label><span id="num"></span></div>
 <div id="frames"></div>
 <script src="./vendor/three.min.js"></script>
 <script src="./vendor/TransformControls.js"></script>
@@ -284,7 +286,7 @@ const F=$('frames'),was=cur,o=onion;let done=0,more=false;
 for(let i=0;i<frames.length;i++){const b=F.children[i],key=ver+JSON.stringify(frames[i]);if(!b||b.key===key)continue;if(done==4){more=true;break}
 cur=i;onion=false;grid.visible=false;draw();const t=b.firstChild.getContext('2d'),c=R.domElement,sw=Math.min(c.width,c.height*.8);t.clearRect(0,0,108,136);t.drawImage(c,(c.width-sw)/2,0,sw,c.height,0,0,108,136);b.key=key;done++}
 cur=was;onion=o;grid.visible=true;if(done)draw();if(more)tjob=requestAnimationFrame(paintThumbs)}
-function ui(){[...$('frames').children].forEach((b,i)=>b.className=i==cur?'on':'');$('num').textContent=`Кадр ${cur+1} из ${frames.length}, ${(frames.length/$('fps').value).toFixed(1)} с из 10`;if(timer)return;
+function ui(){[...$('frames').children].forEach((b,i)=>b.className=i==cur?'on':'');$('num').textContent=`${smooth?'Ключ':'Кадр'} ${cur+1} из ${frames.length} · ${(frames.length/$('fps').value).toFixed(1)} с`;$('previousPose').disabled=cur===0;$('add').textContent=smooth?'+ Новый ключ':'+ Новый кадр';if(timer)return;
 for(const b of $('parts').children)b.className=b.dataset.k==sel?'on':sels.has(b.dataset.k)?'also':'';
 $('who').value=who;const f=P(frames[cur]),S=$('sliders');S.innerHTML='';const arr=valOf(f,sel);
 ['X','Y','Z'].forEach((n,i)=>{const step=mode=='rotate'?5:.5,limit=mode=='rotate'?180:100;
@@ -296,7 +298,7 @@ range.onchange=changed;
 number.onchange=()=>{push();range.value=number.value;const v=[...arr];v[i]=+number.value||0;setVal(v);draw();changed()};
 S.append(l)});
 ['gx','gy','gc'].forEach((id,i)=>$(id).value=f.eye[i])}
-const project=()=>{keep();return JSON.stringify({frames,players,actors:A.map(a=>({slim:a.slim,cfg:a.cfg,skin:a.skin.toDataURL()})),item:itemC.toDataURL(),fps:$('fps').value,background:backgroundId,backgroundImage:backgroundId==='custom'?customBackgroundData||undefined:undefined})};
+const project=()=>{keep();return JSON.stringify({frames,players,actors:A.map(a=>({slim:a.slim,cfg:a.cfg,skin:a.skin.toDataURL()})),item:itemC.toDataURL(),fps:$('fps').value,animationMode:smooth?'key':'frame',between:$('between').value,background:backgroundId,backgroundImage:backgroundId==='custom'?customBackgroundData||undefined:undefined})};
 let st=0;
 function saveNow(){clearTimeout(st);st=0;try{localStorage.setItem('pokadr',project())}catch(e){}}
 function save(){clearTimeout(st);st=setTimeout(saveNow,700)}
@@ -403,12 +405,14 @@ $('add').onclick=()=>edit(()=>{frames.splice(cur+1,0,JSON.parse(JSON.stringify(f
 $('del').onclick=()=>edit(()=>{frames.splice(cur,1);if(!frames.length)frames=[fresh()];cur=Math.min(cur,frames.length-1)});
 const move=d=>{const j=cur+d;if(frames[j])edit(()=>{[frames[cur],frames[j]]=[frames[j],frames[cur]];cur=j})};
 $('left').onclick=()=>move(-1);$('right').onclick=()=>move(1);
+$('previousPose').onclick=()=>{if(cur===0){say('У первого кадра нет предыдущей позы.');return}
+edit(()=>{const current=P(frames[cur]),previous=P(frames[cur-1]);for(const k of sels){current.rot[k]=[...previous.rot[k]];current.off[k]=[...previous.off[k]];if(k==='root')current.pos=[...previous.pos];if(k==='head')current.eye=[...previous.eye]}})};
 $('reset').onclick=()=>edit(()=>{for(const frame of allFrames?frames:[frames[cur]]){const f=P(frame);for(const k of sels){f.rot[k]=[0,0,0];f.off[k]=[0,0,0];if(k=='root')f.pos=[0,0,0]}}});
 $('clear').onclick=()=>{if(!confirm('Начать новый проект? Все кадры, скины и настройки будут сброшены.'))return;
 stop();frames=[fresh()];cur=0;players=1;who=0;hist=[];redo=[];clip=null;tmp=null;smooth=false;layer=true;onion=true;multi=false;sels=new Set(['rarm']);sel='rarm';yaw=.5;pitch=.15;dist=90;mode='rotate';backgroundId='sky';customBackgroundData='';backgroundImageKey='';renderBackground();setAllFrames(false);
 for(let i=0;i<A.length;i++){use(i);defaultSkin(A[i].color);tex.needsUpdate=true;Object.assign(A[i],{slim:false,cfg:newCfg()})}
 skinUndo.length=0;skinRedo.length=0;
-ix.clearRect(0,0,16,16);use(0);$('who').innerHTML='<option value="0">Игрок 1</option>';$('fps').value='12';$('tool').value='pose';$('block').value='0';$('all').checked=true;$('slim').classList.remove('on');$('layer').classList.add('on');$('onion').classList.add('on');$('multi').classList.remove('on');$('smooth').classList.remove('on');$('smooth').textContent='Плавность: выкл';tc.setMode('rotate');syncCfg();showPad();rebuild();saveNow();say('Новый проект готов.')};
+ix.clearRect(0,0,16,16);use(0);$('who').innerHTML='<option value="0">Игрок 1</option>';$('fps').value='12';$('animationMode').value='frame';$('between').value='3';$('tool').value='pose';$('block').value='0';$('all').checked=true;$('slim').classList.remove('on');$('layer').classList.add('on');$('onion').classList.add('on');$('multi').classList.remove('on');smooth=false;tc.setMode('rotate');syncCfg();showPad();rebuild();saveNow();say('Новый проект готов.')};
 $('undo').onclick=()=>step(hist,redo);$('redo').onclick=()=>step(redo,hist);
 $('who').onchange=e=>choose(+e.target.value);
 function count(n){stop();push();players=n;$('who').innerHTML=[1,2,3].slice(0,n).map(i=>`<option value="${i-1}">Игрок ${i}</option>`).join('');choose(Math.min(who,n-1));save()}
@@ -431,8 +435,9 @@ const steps=()=>smooth?+$('between').value+1:1;
 function seq(loop){const n=steps(),out=[];frames.forEach((a,k)=>{for(let j=0;j<n;j++){if(j&&!loop&&k==frames.length-1)break;out.push({k,f:j?mix(a,frames[(k+1)%frames.length],j/n):a})}});return out}
 function stop(){clearInterval(timer);timer=null;tmp=null;$('play').textContent='▶ Играть'}
 $('play').onclick=()=>{if(timer){stop();go(cur);return}const q=seq(true);let i=cur*steps();timer=setInterval(()=>{i=(i+1)%q.length;tmp=q[i].f;const n=q[i].k!=cur;cur=q[i].k;draw();if(n)ui()},1000/($('fps').value*steps()));$('play').textContent='■ Стоп'};
-$('smooth').onclick=e=>{stop();smooth=!smooth;e.target.classList.toggle('on',smooth);e.target.textContent='Плавность: '+(smooth?'вкл':'выкл');draw()};
-$('between').onchange=()=>{stop();draw()};
+function setAnimationMode(value){stop();smooth=value==='key';$('animationMode').value=smooth?'key':'frame';draw();ui();save();say(smooth?'Ключевой режим: промежутки между ключами будут плавно созданы автоматически.':'Покадровый режим: каждый кадр проигрывается как задан.')}
+$('animationMode').onchange=e=>setAnimationMode(e.target.value);
+$('between').onchange=()=>{stop();draw();ui();save()};
 $('copy').onclick=()=>{clip=JSON.stringify(frames[cur]);say('Кадр '+(cur+1)+' скопирован.')};
 $('paste').onclick=()=>clip?edit(()=>{frames.splice(cur+1,0,JSON.parse(clip));cur++}):say('Сначала скопируй кадр.');
 $('mirror').onclick=()=>edit(()=>{for(const frame of allFrames?frames:[frames[cur]]){const f=P(frame),o=JSON.parse(JSON.stringify(f)),pair={rarm:'larm',larm:'rarm',rleg:'lleg',lleg:'rleg',relbow:'lelbow',lelbow:'relbow',rknee:'lknee',lknee:'rknee'};for(const k in NAMES){const j=pair[k]||k,r=o.rot[j],p=o.off[j];f.rot[k]=[r[0],-r[1],-r[2]];f.off[k]=[-p[0],p[1],p[2]]}f.pos[0]=-o.pos[0];f.eye[0]=-o.eye[0]}});
@@ -456,7 +461,7 @@ const acts=d.actors||[{skin:d.skin,slim:d.slim,cfg:d.cfg}];
 for(let i=0;i<3;i++){const a=acts[i]||{};use(i);defaultSkin(A[i].color);tex.needsUpdate=true;if(a.skin?.startsWith('data:image/png'))await setSkin(a.skin);Object.assign(A[i],{slim:!!a.slim,cfg:{...newCfg(),...a.cfg}})}
 ix.clearRect(0,0,16,16);if(d.item?.startsWith('data:image/png'))ix.drawImage(await loadImage(d.item),0,0);
 frames=d.frames.map(f=>{const n=fresh();return{...norm(f,blank()),p2:norm(f.p2,n.p2),p3:norm(f.p3,n.p3),blocks:(f.blocks||[]).filter(b=>b.length==4&&b.every(Number.isInteger)&&BM[b[3]]),cam:ok(f.cam)?f.cam:null}});
-players=[2,3].includes(d.players)?d.players:1;who=0;use(0);cur=0;$('who').innerHTML=[1,2,3].slice(0,players).map(i=>`<option value="${i-1}">Игрок ${i}</option>`).join('');$('slim').classList.toggle('on',slim);$('fps').value=String([4,8,12,24].includes(+d.fps)?+d.fps:12);syncCfg();showPad();drawSkinAtlas();models.forEach(m=>scene.remove(m.root));models=[];
+players=[2,3].includes(d.players)?d.players:1;who=0;use(0);cur=0;$('who').innerHTML=[1,2,3].slice(0,players).map(i=>`<option value="${i-1}">Игрок ${i}</option>`).join('');$('slim').classList.toggle('on',slim);$('fps').value=String([4,8,12,24].includes(+d.fps)?+d.fps:12);smooth=d.animationMode==='key';$('animationMode').value=smooth?'key':'frame';$('between').value=String([1,3,5].includes(+d.between)?+d.between:3);syncCfg();showPad();drawSkinAtlas();models.forEach(m=>scene.remove(m.root));models=[];
 for(let i=0;i<players;i++){use(i);models[i]=model(false)}use(0);man=models[0];scene.remove(ghost.root);ghost=model(true);ver++;thumbs()}
 $('open').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;stop();push();try{await apply(JSON.parse(await read(f,'readAsText')));save();say('Проект открыт.')}catch(x){say('Это не файл проекта из этого редактора.')}};
 
