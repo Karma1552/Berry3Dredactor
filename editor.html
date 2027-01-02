@@ -29,9 +29,9 @@ label.s{display:grid;grid-template-columns:20px 1fr 56px;align-items:center;gap:
 label.s input[type=range]{accent-color:var(--ink)}
 label.s input[type=number]{width:56px;text-align:center}
 #skinCanvas{display:block;flex:none;image-rendering:pixelated;touch-action:none;border:2px solid var(--line);background:repeating-conic-gradient(#8886 0 25%,transparent 0 50%) 0 0/12.5% 12.5%;cursor:crosshair}
-.skin-canvas-wrap{max-width:100%;max-height:38vh;overflow:auto;border:1px solid var(--line);overscroll-behavior:contain}
+.skin-canvas-wrap{width:100%;max-width:100%;max-height:65vh;overflow:auto;border:1px solid var(--line);overscroll-behavior:contain;background:var(--bg)}
 .skin-zoom{display:flex;align-items:center;gap:8px;margin:8px 0}.skin-zoom input{flex:1;min-width:60px}
-.skin-color-square{display:block;width:100%;max-width:240px;height:150px;touch-action:none;cursor:crosshair;border:1px solid var(--line)}
+.skin-color-square{display:block;width:100%;max-width:300px;height:auto;aspect-ratio:1.6;touch-action:none;cursor:crosshair;border:1px solid var(--line)}
 .skin-palette{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
 .skin-swatch{width:25px;height:25px;padding:0;border:2px solid var(--panel);outline:1px solid var(--line);border-radius:3px}
 .skin-swatch:hover,.skin-swatch:focus-visible{transform:scale(1.12);outline:2px solid var(--ink)}
@@ -42,14 +42,19 @@ label.s input[type=number]{width:56px;text-align:center}
 .scene-note{font-size:11px;opacity:.75;margin:4px 0 8px}
 .all-frames-button{width:100%;margin:4px 0 8px}
 .all-frames-button.on{background:var(--ink);border-color:var(--ink);color:var(--panel)}
-.skin-tools{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:8px 0}
-.skin-tools button{padding:5px 3px;font-size:12px}
+.skin-layout{display:grid;grid-template-columns:minmax(190px,240px) minmax(260px,1fr);gap:14px;align-items:start}
+.skin-paint-controls{display:grid;align-content:start;gap:8px;min-width:0}
+.skin-uv-panel{position:sticky;top:0;min-width:0}
+.skin-tools{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:0}
+.skin-tools button{padding:7px 3px;font-size:12px}
 .skin-tools button.on,.skin-layer button.on{background:var(--sel);border-color:var(--ink)}
-.skin-setting{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}
+.skin-setting{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0}
 .skin-setting input[type=color]{width:42px;height:30px;padding:2px}
 .skin-setting input[type=range]{min-width:70px;flex:1}
-.skin-layer{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:8px 0}
-.skin-layer button{font-size:12px;padding:5px 2px}
+.skin-layer{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:0}
+.skin-layer button{font-size:12px;padding:7px 2px}
+.skin-visibility{width:100%;font-size:12px}
+.skin-visibility.on{background:var(--ink);color:var(--panel)}
 .skin-actions{display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}
 .skin-hint{font-size:11px;color:var(--ink);opacity:.75}
 input[type=number]{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:2px solid var(--line);padding:4px}
@@ -75,12 +80,13 @@ input[type=number]{width:100%;font:inherit;color:var(--ink);background:var(--bg)
 body.skin-mode header>:not(h1):not(#skinModeToggle),body.skin-mode .bar,body.skin-mode #frames{display:none}
 body.skin-mode #keyTimeline{display:none}
 body.skin-mode main{flex:1;min-height:0}
-body.skin-mode aside{width:330px;flex:0 0 330px}
+body.skin-mode aside{width:min(56vw,720px);flex:0 0 min(56vw,720px);padding:14px}
 body.skin-mode aside>:not(#skinStudio){display:none}
 body.skin-mode #skinStudio{display:block}
 body.skin-mode #skinStudio>summary{display:none}
 @media(max-width:700px){main{flex-direction:column}#view{flex:0 0 46vh}aside{width:auto;flex:1;min-height:0}h1{width:100%}}
-@media(max-width:700px){body.skin-mode #view{flex:0 0 42vh}body.skin-mode aside{width:auto;flex:1;min-height:0}}
+@media(max-width:900px){body.skin-mode aside{width:58vw;flex-basis:58vw}body.skin-mode .skin-layout{grid-template-columns:minmax(150px,190px) minmax(210px,1fr);gap:8px}}
+@media(max-width:700px){body.skin-mode #view{flex:0 0 36vh;min-height:220px}body.skin-mode aside{width:auto;flex:1;min-height:0;padding:10px}body.skin-mode .skin-layout{grid-template-columns:1fr}body.skin-mode .skin-uv-panel{position:static}body.skin-mode .skin-canvas-wrap{max-height:38vh}}
 </style></head><body>
 <header><h1><img src="data:image/png;base64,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" alt="" width="34" height="33" style="vertical-align:middle;margin-right:6px">berry3Dredactor</h1>
 <label class="file" tabindex="0">Загрузить скин<input type="file" id="skin" accept="image/png"></label>
@@ -114,9 +120,19 @@ body.skin-mode #skinStudio>summary{display:none}
 <p>Строка на лице <select id="erow"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select> Высота <select id="eh"><option>1</option><option>2</option></select></p>
 <label>Взгляд вбок<input type="range" id="gx" min="-1" max="1" step=".5"></label><label>Взгляд вверх<input type="range" id="gy" min="-1" max="1" step=".5"></label><label>Закрыть глаза<input type="range" id="gc" min="0" max="1" step=".25"></label></details>
 <details id="skinStudio"><summary>Мастерская скинов</summary>
+<div class="skin-layout">
+<section class="skin-paint-controls" aria-label="Инструменты и свойства кисти">
 <div class="skin-tools" role="toolbar" aria-label="Инструменты рисования скина">
 <button id="skinBrush" class="on" aria-pressed="true" title="Кисть (B)">Кисть</button><button id="skinEraser" aria-pressed="false" title="Ластик (E)">Ластик</button><button id="skinPicker" aria-pressed="false" title="Пипетка (I)">Пипетка</button>
 </div>
+<div class="skin-layer" role="group" aria-label="Слой для рисования на модели">
+<button id="skinBase" class="on" aria-pressed="true">Основной</button><button id="skinOuter" aria-pressed="false">Второй слой</button>
+</div>
+<button id="skinLayerToggle" class="skin-visibility on" type="button" aria-label="Включить второй слой в скине" aria-pressed="true">Второй слой в скине: вкл</button>
+<p class="skin-hint">При рисовании на основном слое верхний слой временно скрывается. Выбери «Второй слой», чтобы показать и редактировать его.</p>
+<label><input type="checkbox" id="paintModel"> Рисовать прямо на модели</label>
+<label><input type="checkbox" id="skinOrbit"> Вращать модель перетаскиванием</label>
+<hr>
 <label class="skin-setting">Цвет <input type="color" id="skinColor" value="#9bd0cf" aria-label="Цвет кисти для скина"></label>
 <label class="skin-setting">Оттенок <input type="range" id="skinHue" min="0" max="360" value="178" aria-label="Оттенок цвета"></label>
 <canvas id="skinColorSquare" class="skin-color-square" width="160" height="100" aria-label="Выбор насыщенности и яркости цвета"></canvas>
@@ -124,15 +140,14 @@ body.skin-mode #skinStudio>summary{display:none}
 <strong class="skin-hint">Недавние цвета</strong><div id="skinRecent" class="skin-palette" aria-label="Недавние цвета"></div>
 <label class="skin-setting">Прозрачность <input type="range" id="skinOpacity" min="0" max="100" value="100"><output id="skinOpacityValue">100%</output></label>
 <label class="skin-setting">Размер кисти <select id="skinSize" aria-label="Размер кисти"><option>1</option><option>2</option><option>3</option><option>5</option></select> px</label>
-<div class="skin-layer" role="group" aria-label="Слой для рисования на модели">
-<button id="skinBase" class="on" aria-pressed="true">Основной слой</button><button id="skinOuter" aria-pressed="false">Второй слой</button>
-</div>
-<label><input type="checkbox" id="paintModel"> Рисовать прямо на модели</label>
-<label><input type="checkbox" id="skinOrbit"> Вращать модель перетаскиванием</label>
+</section>
+<section class="skin-uv-panel" aria-label="UV-текстура">
 <label class="skin-zoom">Масштаб UV <input type="range" id="skinZoom" min="1" max="8" value="4"><output id="skinZoomValue">4×</output></label>
 <div class="skin-canvas-wrap"><canvas id="skinCanvas" width="64" height="64" aria-label="UV-текстура скина 64 на 64"></canvas></div>
 <div class="skin-actions"><button id="skinUndo">↶ Отменить</button><button id="skinRedo">↷ Повторить</button><button id="skinExport" class="go">Скачать PNG</button></div>
-<p class="skin-hint">UV-холст можно увеличить ползунком. Включи «Вращать модель», чтобы поворачивать её перетаскиванием, не рисуя. Для второго слоя включи «2-й слой» в режиме анимации.</p>
+<p class="skin-hint">Рисуй на UV-развёртке или включи рисование на модели. Для вращения перетаскивай модель, когда выбран соответствующий переключатель. Второй слой можно показать отдельно от основного.</p>
+</section>
+</div>
 </details>
 <details><summary>Предмет 16×16</summary>
 <canvas id="pad" width="16" height="16" aria-label="Холст предмета"></canvas>
@@ -160,7 +175,7 @@ const P=(f,i=who)=>i?f['p'+(i+1)]:f;
 const fresh=()=>{const f={...blank(),p2:blank(),p3:blank(),blocks:[],cam:null};f.p2.pos[0]=-20;f.p3.pos[0]=20;return f};
 const blank=()=>{const z=()=>Object.fromEntries(Object.keys(NAMES).map(k=>[k,[0,0,0]]));return{pos:[0,0,0],off:z(),rot:z(),eye:[0,0,0]}};
 let frames,cur=0,keyTimes=[],keyTick=0,sel='rarm',layer=true,onion=true,timer=null,busy=false,hist=[],redo=[],players=1,who=0,tmp=null,clip=null,smooth=false;
-let skinLayer='base',skinTool='brush',skinStroke=false,skinLastPixel=null;
+let skinLayer='base',skinTool='brush',skinStroke=false,skinLastPixel=null,skinStudioActive=false;
 const skinUndo=[],skinRedo=[];
 
 function defaultSkin(shirt){const f=(c,x,y,w,h)=>{sx.fillStyle=c;sx.fillRect(x,y,w,h)};sx.clearRect(0,0,64,64);
@@ -262,7 +277,7 @@ const B=[16,16,16,32],H=[0,0,32,0],RA=[40,16,40,32],LA=[32,48,48,48],RL=[0,16,0,
 ['rarm','waist',[-ax,4],a,6,4,RA,-1,0],['relbow','rarm',[0,-4],a,6,4,RA,-3,6],['larm','waist',[ax,4],a,6,4,LA,-1,0],['lelbow','larm',[0,-4],a,6,4,LA,-3,6],
 ['rleg',0,[-2,12],4,6,4,RL,-3,0],['rknee','rleg',[0,-6],4,6,4,RL,-3,6],['lleg',0,[2,12],4,6,4,LL,-3,0],['lknee','lleg',[0,-6],4,6,4,LL,-3,6]]
 .forEach(([n,up,[x,y],w,h,d,[u,v,ou,ov],off,row])=>{const g=p[n]=new THREE.Group(),gr=n=='head'?1:.5;g.userData.base=[x,y,0];(up?p[up]:inner).add(g);
-const list=[box(w,h,d,u,v,0,ghost?ghostMat:mat,row)];list[0].userData.skinLayer='base';if(layer){if(ghost){const outer=box(w,h,d,ou,ov,gr,ghostMat,row);outer.userData.skinLayer='outer';list.push(outer)}else{const bk=box(w,h,d,ou,ov,gr,overBack,row),fr=box(w,h,d,ou,ov,gr,over,row);bk.renderOrder=1;fr.renderOrder=2;bk.userData.skinLayer=fr.userData.skinLayer='outer';list.push(bk,fr)}}
+const list=[box(w,h,d,u,v,0,ghost?ghostMat:mat,row)];list[0].userData.skinLayer='base';if(layer&&(!skinStudioActive||skinLayer==='outer')){if(ghost){const outer=box(w,h,d,ou,ov,gr,ghostMat,row);outer.userData.skinLayer='outer';list.push(outer)}else{const bk=box(w,h,d,ou,ov,gr,overBack,row),fr=box(w,h,d,ou,ov,gr,over,row);bk.renderOrder=1;fr.renderOrder=2;bk.userData.skinLayer=fr.userData.skinLayer='outer';list.push(bk,fr)}}
 list.forEach(m=>{m.position.y=off;m.userData.part=n;g.add(m)})});
 const it=p.item=new THREE.Group(),hand={right:'relbow',left:'lelbow'}[cfg.hand];(hand?p[hand]:inner).add(it);it.userData.base=hand?[0,-5,0]:[0,10,10];
 if(!ghost&&cfg.hand!='none')voxels(it);
@@ -271,8 +286,8 @@ function voxels(g){const d=ix.getImageData(0,0,16,16).data,geo=new THREE.BoxGeom
 for(let i=0;i<256;i++){if(d[i*4+3]<10)continue;const c=`rgb(${d[i*4]},${d[i*4+1]},${d[i*4+2]})`,a=d[i*4+3]/255;mats[c+a]??=new THREE.MeshBasicMaterial({color:c,vertexColors:true,transparent:a<1,opacity:a});
 const m=new THREE.Mesh(geo,mats[c+a]);m.position.set(0,12-(i>>4),i%16-3);m.userData.part='item';g.add(m)}}
 function eyes(head){const face=sx.getImageData(11,9,1,1).data,skinC=`rgb(${face[0]},${face[1]},${face[2]})`;
-return[-1,1].map(side=>{const q=(c,w,h,z)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:c}));m.position.z=(layer?4.53:4.02)+z;m.userData.part='head';head.add(m);return m},h=cfg.h,x=side*2,y=8-cfg.row-h/2;
-q('#fff',2,h,0).position.set(x,y,(layer?4.53:4.02));const pupil=q(cfg.color,1,h,.02),lid=q(skinC,2,h,.04);return{side,x,y,h,pupil,lid}})}
+return[-1,1].map(side=>{const depth=layer&&(!skinStudioActive||skinLayer==='outer')?4.53:4.02,q=(c,w,h,z)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:c}));m.position.z=depth+z;m.userData.part='head';head.add(m);return m},h=cfg.h,x=side*2,y=8-cfg.row-h/2;
+q('#fff',2,h,0).position.set(x,y,depth);const pupil=q(cfg.color,1,h,.02),lid=q(skinC,2,h,.04);return{side,x,y,h,pupil,lid}})}
 let man,ghost;
 let models=[];
 function rebuild(){keep();ver++;[...models,ghost].forEach(m=>{if(m){m.root.traverse(o=>o.geometry?.dispose());scene.remove(m.root)}});models=[];for(let i=0;i<players;i++){use(i);models[i]=model(false)}use(who);man=models[who];ghost=model(true);thumbs()}
@@ -361,12 +376,14 @@ const skinCanvas=$('skinCanvas'),skinCtx=skinCanvas.getContext('2d',{willReadFre
 const skinColorSquare=$('skinColorSquare'),skinColorCtx=skinColorSquare.getContext('2d'),skinPaletteColors=['#f4f4f4','#161616','#e53935','#ff9800','#ffeb3b','#4caf50','#00bcd4','#2196f3','#673ab7','#e91e63','#795548','#9bd0cf'];
 let skinHue=178,skinSaturation=.27,skinBrightness=.82,skinZoom=4,skinColorDragging=false,skinRecentColors=[];
 try{const saved=JSON.parse(localStorage.getItem('berrySkinRecentColors')||'[]');if(Array.isArray(saved))skinRecentColors=saved.filter(c=>typeof c=='string'&&/^#[0-9a-f]{6}$/i.test(c)).slice(0,10)}catch(e){}
-const skinStudio=$('skinStudio'),skinModeToggle=$('skinModeToggle');let skinStudioWasOpen=false,skinPaintWasChecked=false;
+const skinStudio=$('skinStudio'),skinModeToggle=$('skinModeToggle');let skinStudioWasOpen=false,skinPaintWasChecked=false,skinOrbitWasChecked=false;
 function setSkinMode(active){
-if(active){stop();skinStudioWasOpen=skinStudio.open;skinPaintWasChecked=$('paintModel').checked;skinStudio.open=true;$('tool').value='pose';$('paintModel').checked=true;$('skinOrbit').checked=false}
+if(active){stop();skinStudioWasOpen=skinStudio.open;skinPaintWasChecked=$('paintModel').checked;skinOrbitWasChecked=$('skinOrbit').checked;skinStudio.open=true;$('tool').value='pose';$('paintModel').checked=true;$('skinOrbit').checked=false;if(!layer&&skinLayer==='outer')skinLayer='base'}
+skinStudioActive=active;
 document.body.classList.toggle('skin-mode',active);skinModeToggle.setAttribute('aria-pressed',String(active));
 skinModeToggle.textContent=active?'← К анимации':'🎨 Рисование скина';
-if(!active){skinStudio.open=skinStudioWasOpen;$('paintModel').checked=skinPaintWasChecked;$('skinOrbit').checked=false}
+if(!active){skinStudio.open=skinStudioWasOpen;$('paintModel').checked=skinPaintWasChecked;$('skinOrbit').checked=skinOrbitWasChecked}
+syncSkinLayerControls();syncSkinLayerSelection();rebuild();
 say(active?'Режим рисования скинов. Рисуй на UV-холсте или прямо на модели.':'Режим анимации.');
 draw();
 }
@@ -396,7 +413,12 @@ $('skinHue').onchange=()=>rememberSkinColor();
 $('skinZoom').oninput=e=>setSkinZoom(e.target.value);
 renderSkinPalette();syncSkinColor($('skinColor').value);setSkinZoom($('skinZoom').value);
 function setSkinTool(tool){skinTool=tool;for(const [id,name] of [['skinBrush','brush'],['skinEraser','eraser'],['skinPicker','picker']]){$(id).classList.toggle('on',name==tool);$(id).setAttribute('aria-pressed',String(name==tool))}}
-function setSkinLayer(which){skinLayer=which;$('skinBase').classList.toggle('on',which=='base');$('skinOuter').classList.toggle('on',which=='outer');$('skinBase').setAttribute('aria-pressed',String(which=='base'));$('skinOuter').setAttribute('aria-pressed',String(which=='outer'))}
+function syncSkinLayerControls(){$('layer').classList.toggle('on',layer);$('layer').setAttribute('aria-pressed',String(layer));$('skinLayerToggle').classList.toggle('on',layer);$('skinLayerToggle').setAttribute('aria-pressed',String(layer));$('skinLayerToggle').textContent=`Второй слой в скине: ${layer?'вкл':'выкл'}`;$('skinOuter').disabled=!layer}
+function syncSkinLayerSelection(){$('skinBase').classList.toggle('on',skinLayer==='base');$('skinOuter').classList.toggle('on',skinLayer==='outer');$('skinBase').setAttribute('aria-pressed',String(skinLayer==='base'));$('skinOuter').setAttribute('aria-pressed',String(skinLayer==='outer'))}
+function setSkinLayer(which){if(which==='outer'&&!layer){say('Сначала включи отображение второго слоя.');return}skinLayer=which;syncSkinLayerSelection();if(skinStudioActive){rebuild();draw()}}
+function toggleOuterVisibility(){layer=!layer;if(!layer&&skinLayer==='outer'){skinLayer='base';syncSkinLayerSelection()}syncSkinLayerControls();rebuild();draw()}
+$('skinLayerToggle').onclick=toggleOuterVisibility;
+syncSkinLayerControls();
 function recordSkinUndo(){skinUndo.push(sx.getImageData(0,0,64,64));if(skinUndo.length>40)skinUndo.shift();skinRedo.length=0}
 function commitSkinEdit(){skinLastPixel=null;tex.needsUpdate=true;drawSkinAtlas();rebuild();save()}
 function setSkinPixel(cx,cy){const size=+$('skinSize').value,half=Math.floor(size/2),rgb=$('skinColor').value,opacity=+$('skinOpacity').value/100;
@@ -453,7 +475,7 @@ if(rm&&!c)return;if(!rm){if(c){const n=hit.face.normal;c=[c[0]+n.x,c[1]+n.y,c[2]
 edit(()=>{for(const f of $('all').checked?frames:[frames[cur]]){f.blocks=f.blocks.filter(b=>b.slice(0,3).join()!=c.join());if(!rm)f.blocks.push([...c,+$('block').value])}})}
 $('demo').onclick=()=>edit(()=>{const was=frames[cur].blocks;frames=Array.from({length:8},(_,i)=>{const F=fresh(),f=P(F);F.blocks=[...was];const s=Math.sin(i/8*2*Math.PI)*40;f.rot.rarm[0]=s;f.rot.larm[0]=-s;f.rot.rleg[0]=-s;f.rot.lleg[0]=s;f.rot.relbow[0]=-25;f.rot.lelbow[0]=-25;f.rot.rknee[0]=s<0?-s:8;f.rot.lknee[0]=s>0?s:8;f.pos[1]=Math.abs(s)/40;return F});cur=0;if(smooth){keyTimes=frames.map((_,i)=>i);keyTick=0}});
 $('onion').onclick=e=>{onion=!onion;e.target.classList.toggle('on',onion);draw()};
-$('layer').onclick=e=>{layer=!layer;e.target.classList.toggle('on',layer);rebuild()};
+$('layer').onclick=toggleOuterVisibility;
 $('slim').onclick=e=>{slim=!slim;e.target.classList.toggle('on',slim);rebuild();save()};
 $('fps').onchange=()=>{stop();if(smooth)thumbs();else ui();save()};
 function mix(a,b,t){const f=mixP(a,b,t);f.p2=mixP(a.p2,b.p2,t);f.p3=mixP(a.p3,b.p3,t);f.blocks=a.blocks;f.cam=a.cam&&b.cam?a.cam.map((v,i)=>v+(b.cam[i]-v)*t):a.cam;return f}
