@@ -60,10 +60,18 @@ input[type=number]{width:100%;font:inherit;color:var(--ink);background:var(--bg)
 .key-time-label{grid-column:1;white-space:nowrap}
 #keyTime{grid-column:2;width:100%;margin:0;accent-color:var(--ink)}
 #setKey{grid-column:3;white-space:nowrap}
-#keyTrack{grid-column:2;position:relative;height:22px;background:linear-gradient(transparent 9px,var(--line) 9px,var(--line) 12px,transparent 12px);touch-action:manipulation}
-#keyTrack .key-head{position:absolute;top:3px;height:16px;border-left:2px solid #d64545;pointer-events:none}
-#keyTrack .key-marker{position:absolute;top:4px;width:13px;height:13px;padding:0;transform:translateX(-50%) rotate(45deg);background:#d64545;border:2px solid var(--panel);border-radius:1px;z-index:1}
-#keyTrack .key-marker.selected{background:#e5a900;outline:2px solid var(--ink)}
+#keyTracks{grid-column:1/-1;grid-row:2;display:flex;flex-direction:column;max-height:225px;min-width:0;overflow:auto;overscroll-behavior:contain}
+.key-track-row{display:grid;grid-template-columns:138px minmax(280px,1fr);min-width:420px;min-height:25px}
+.key-track-label{position:sticky;left:0;z-index:2;width:100%;padding:2px 7px;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--panel);font-size:12px}
+.key-track-label.selected{background:var(--sel);font-weight:700}
+.key-track-lane,.key-track-ruler{position:relative;min-width:280px;border-bottom:1px solid var(--line);background:linear-gradient(transparent 11px,var(--line) 11px,var(--line) 13px,transparent 13px);touch-action:manipulation}
+.key-track-ruler{height:22px;background:linear-gradient(transparent 17px,var(--line) 17px,var(--line) 19px,transparent 19px)}
+.key-track-ruler span{position:absolute;top:0;transform:translateX(-50%);font-size:10px;opacity:.75;white-space:nowrap}
+.key-track-lane{cursor:crosshair}
+.key-track-head{position:absolute;top:3px;height:18px;border-left:2px solid #d64545;pointer-events:none;z-index:1}
+.key-marker{position:absolute;top:5px;width:13px;height:13px;padding:0;transform:translateX(-50%) rotate(45deg);background:#d64545;border:2px solid var(--panel);border-radius:1px;z-index:2}
+.key-marker.selected{background:#e5a900;outline:2px solid var(--ink)}
+#keyHint{grid-column:1/-1;grid-row:3;margin:0;font-size:11px;opacity:.75}
 body.skin-mode header>:not(h1):not(#skinModeToggle),body.skin-mode .bar,body.skin-mode #frames{display:none}
 body.skin-mode #keyTimeline{display:none}
 body.skin-mode main{flex:1;min-height:0}
@@ -138,7 +146,7 @@ body.skin-mode #skinStudio>summary{display:none}
 <label>Режим <select id="animationMode" aria-label="Режим анимации"><option value="frame">Покадровая</option><option value="key">Ключевая</option></select></label>
 <label>Кадров/с <select id="fps"><option>4</option><option>8</option><option selected>12</option><option>24</option></select></label><span id="num"></span></div>
 <div id="frames"></div>
-<div id="keyTimeline" hidden><span class="key-time-label">Время <output id="keyTimeLabel">0.00 с</output></span><input id="keyTime" type="range" min="0" max="24" step="1" value="0" aria-label="Позиция на таймлайне"><button id="setKey">◇ Добавить ключ</button><div id="keyTrack" aria-label="Ключевые кадры"></div></div>
+<div id="keyTimeline" hidden><span class="key-time-label">Время <output id="keyTimeLabel">0.00 с</output></span><input id="keyTime" type="range" min="0" max="24" step="1" value="0" aria-label="Позиция на таймлайне"><button id="setKey">◇ Добавить ключ</button><div id="keyTracks" aria-label="Дорожки ключей по частям тела"></div><p id="keyHint">Нажми на название части, чтобы выбрать её. Ромбик переносит курсор к ключу; сейчас каждый ключ сохраняет позу всего персонажа.</p></div>
 <script src="./vendor/three.min.js"></script>
 <script src="./vendor/TransformControls.js"></script>
 <script>
@@ -294,8 +302,11 @@ function thumbs(){const F=$('frames');$('keyTimeline').hidden=!smooth;F.hidden=s
 while(F.children.length>frames.length)F.lastElementChild.remove();
 for(let i=F.children.length;i<frames.length;i++){const b=document.createElement('button'),c=document.createElement('canvas');c.width=108;c.height=136;b.append(c);b.setAttribute('aria-label','Кадр '+(i+1));b.onclick=()=>go(i);F.append(b)}
 ui();cancelAnimationFrame(tjob);tjob=requestAnimationFrame(paintThumbs)}
-function renderKeyTimeline(){if(!$('keyTrack'))return;const end=keyDuration(),slider=$('keyTime');slider.max=end;slider.value=Math.min(keyTick,end);$('keyTimeLabel').textContent=(keyTick/+ $('fps').value).toFixed(2)+' с';const track=$('keyTrack');track.replaceChildren();const head=document.createElement('i');head.className='key-head';head.style.left=(keyTick/end*100)+'%';track.append(head);
-keyTimes.forEach((time,i)=>{const b=document.createElement('button');b.className='key-marker'+(time===keyTick?' selected':'');b.style.left=(time/end*100)+'%';b.title=`Ключ ${i+1} · ${(time/+ $('fps').value).toFixed(2)} с`;b.setAttribute('aria-label',`Перейти к ключу ${i+1}, ${(time/+ $('fps').value).toFixed(2)} секунды`);b.onclick=e=>{e.stopPropagation();seekKey(time)};track.append(b)})}
+function renderKeyTimeline(){const tracks=$('keyTracks');if(!tracks)return;const end=keyDuration(),fps=+$('fps').value,slider=$('keyTime');slider.max=end;slider.value=Math.min(keyTick,end);$('keyTimeLabel').textContent=(keyTick/fps).toFixed(2)+' с';tracks.replaceChildren();
+const rulerRow=document.createElement('div'),rulerLabel=document.createElement('span'),ruler=document.createElement('div');rulerRow.className='key-track-row';rulerLabel.className='key-track-label';rulerLabel.textContent='Время';rulerRow.append(rulerLabel);ruler.className='key-track-ruler';for(let t=0;t<=end;t+=fps){const mark=document.createElement('span');mark.textContent=(t/fps).toFixed(0)+' с';mark.style.left=(t/end*100)+'%';ruler.append(mark)}if(end%fps){const mark=document.createElement('span');mark.textContent=(end/fps).toFixed(1)+' с';mark.style.left='100%';ruler.append(mark)}rulerRow.append(ruler);tracks.append(rulerRow);
+for(const [part,label] of Object.entries(NAMES)){const row=document.createElement('div'),name=document.createElement('button'),lane=document.createElement('div');row.className='key-track-row';name.type='button';name.className='key-track-label'+(part===sel||sels.has(part)?' selected':'');name.textContent=label;name.onclick=()=>pick(part,false);lane.className='key-track-lane';lane.setAttribute('aria-label',`${label}: позиция ${(keyTick/fps).toFixed(2)} секунды`);
+const head=document.createElement('i');head.className='key-track-head';head.style.left=(keyTick/end*100)+'%';lane.append(head);keyTimes.forEach((time,i)=>{const marker=document.createElement('button');marker.type='button';marker.className='key-marker'+(time===keyTick?' selected':'');marker.style.left=(time/end*100)+'%';marker.title=`${label} · ключ ${i+1} · ${(time/fps).toFixed(2)} с`;marker.setAttribute('aria-label',`${label}: перейти к ключу ${i+1}, ${(time/fps).toFixed(2)} секунды`);marker.onclick=e=>{e.stopPropagation();pick(part,false);seekKey(time)};lane.append(marker)});
+lane.onclick=e=>{const rect=lane.getBoundingClientRect(),time=(e.clientX-rect.left)/Math.max(1,rect.width)*end;pick(part,false);seekKey(time)};row.append(name,lane);tracks.append(row)}}
 function paintThumbs(){if(smooth)return;if(timer||busy||tc.dragging){tjob=requestAnimationFrame(paintThumbs);return}
 const F=$('frames'),was=cur,o=onion;let done=0,more=false;
 for(let i=0;i<frames.length;i++){const b=F.children[i],key=ver+JSON.stringify(frames[i]);if(!b||b.key===key)continue;if(done==4){more=true;break}
@@ -458,7 +469,6 @@ function seq(loop){if(smooth){const end=keyDuration(),length=loop?end:end+1;retu
 return frames.map((f,k)=>({k,f}))}
 function stop(){clearInterval(timer);timer=null;tmp=null;$('play').textContent='▶ Играть'}
 $('keyTime').oninput=e=>seekKey(+e.target.value);
-$('keyTrack').onclick=e=>{if(e.target.closest('.key-marker'))return;const r=e.currentTarget.getBoundingClientRect();seekKey((e.clientX-r.left)/r.width*keyDuration())};
 $('play').onclick=()=>{if(timer){stop();if(smooth)seekKey(keyTick);else go(cur);return}const q=seq(true);let i=smooth?Math.min(keyTick,q.length-1):cur;timer=setInterval(()=>{i=(i+1)%q.length;tmp=q[i].f;if(smooth){keyTick=q[i].time;cur=q[i].k;renderKeyTimeline();$('num').textContent=`Ключевой таймлайн · ${(keyTick/+ $('fps').value).toFixed(2)} с${keyTimes[cur]===keyTick?' · ключ установлен':' · ключ не установлен'}`}else cur=q[i].k;draw();if(!smooth)ui()},1000/$('fps').value);$('play').textContent='■ Стоп'};
 function setAnimationMode(value){stop();if(value==='key'){keyTimes=frames.map((_,i)=>i);keyTick=keyTimes[cur]||0;smooth=true}else{if(smooth){const end=keyDuration();frames=Array.from({length:end+1},(_,t)=>JSON.parse(JSON.stringify(frameAtTime(t))));cur=Math.min(keyTick,frames.length-1)}smooth=false;keyTimes=[];keyTick=0}setAllFrames(allFrames);$('animationMode').value=smooth?'key':'frame';thumbs();draw();ui();save();say(smooth?'Ключевой режим: перемести ползунок, добавь ромбик и задай позу в этой точке. Между ключами движение интерполируется.':'Покадровый режим: каждый кадр проигрывается как задан.')}
 $('animationMode').onchange=e=>setAnimationMode(e.target.value);
