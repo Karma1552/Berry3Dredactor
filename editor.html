@@ -55,7 +55,17 @@ label.s input[type=number]{width:56px;text-align:center}
 input[type=number]{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:2px solid var(--line);padding:4px}
 #frames{display:flex;gap:6px;overflow-x:auto;padding:8px;background:var(--panel);border-top:2px solid var(--line);flex-shrink:0}
 #frames button{padding:2px;flex:0 0 auto}#frames canvas{display:block;width:54px;height:68px}
+#keyTimeline{display:grid;grid-template-columns:minmax(72px,auto) minmax(60px,1fr) auto;align-items:center;gap:4px 10px;padding:7px 12px;background:var(--panel);border-top:2px solid var(--line);flex-shrink:0}
+#keyTimeline[hidden]{display:none}
+.key-time-label{grid-column:1;white-space:nowrap}
+#keyTime{grid-column:2;width:100%;margin:0;accent-color:var(--ink)}
+#setKey{grid-column:3;white-space:nowrap}
+#keyTrack{grid-column:2;position:relative;height:22px;background:linear-gradient(transparent 9px,var(--line) 9px,var(--line) 12px,transparent 12px);touch-action:manipulation}
+#keyTrack .key-head{position:absolute;top:3px;height:16px;border-left:2px solid #d64545;pointer-events:none}
+#keyTrack .key-marker{position:absolute;top:4px;width:13px;height:13px;padding:0;transform:translateX(-50%) rotate(45deg);background:#d64545;border:2px solid var(--panel);border-radius:1px;z-index:1}
+#keyTrack .key-marker.selected{background:#e5a900;outline:2px solid var(--ink)}
 body.skin-mode header>:not(h1):not(#skinModeToggle),body.skin-mode .bar,body.skin-mode #frames{display:none}
+body.skin-mode #keyTimeline{display:none}
 body.skin-mode main{flex:1;min-height:0}
 body.skin-mode aside{width:330px;flex:0 0 330px}
 body.skin-mode aside>:not(#skinStudio){display:none}
@@ -126,8 +136,9 @@ body.skin-mode #skinStudio>summary{display:none}
 <button id="copy">Копировать</button><button id="paste">Вставить</button><button id="mirror">Отзеркалить</button><button id="del">Удалить</button><button id="left" aria-label="Кадр левее">◀</button><button id="right" aria-label="Кадр правее">▶</button>
 <button id="onion" class="on">Тень прошлого кадра</button>
 <label>Режим <select id="animationMode" aria-label="Режим анимации"><option value="frame">Покадровая</option><option value="key">Ключевая</option></select></label>
-<label>Кадров/с <select id="fps"><option>4</option><option>8</option><option selected>12</option><option>24</option></select></label><label>Промежуточных <select id="between"><option>1</option><option selected>3</option><option>5</option></select></label><span id="num"></span></div>
+<label>Кадров/с <select id="fps"><option>4</option><option>8</option><option selected>12</option><option>24</option></select></label><span id="num"></span></div>
 <div id="frames"></div>
+<div id="keyTimeline" hidden><span class="key-time-label">Время <output id="keyTimeLabel">0.00 с</output></span><input id="keyTime" type="range" min="0" max="24" step="1" value="0" aria-label="Позиция на таймлайне"><button id="setKey">◇ Добавить ключ</button><div id="keyTrack" aria-label="Ключевые кадры"></div></div>
 <script src="./vendor/three.min.js"></script>
 <script src="./vendor/TransformControls.js"></script>
 <script>
@@ -140,7 +151,7 @@ const itemC=document.createElement('canvas');itemC.width=itemC.height=16;const i
 const P=(f,i=who)=>i?f['p'+(i+1)]:f;
 const fresh=()=>{const f={...blank(),p2:blank(),p3:blank(),blocks:[],cam:null};f.p2.pos[0]=-20;f.p3.pos[0]=20;return f};
 const blank=()=>{const z=()=>Object.fromEntries(Object.keys(NAMES).map(k=>[k,[0,0,0]]));return{pos:[0,0,0],off:z(),rot:z(),eye:[0,0,0]}};
-let frames,cur=0,sel='rarm',layer=true,onion=true,timer=null,busy=false,hist=[],redo=[],players=1,who=0,tmp=null,clip=null,smooth=false;
+let frames,cur=0,keyTimes=[],keyTick=0,sel='rarm',layer=true,onion=true,timer=null,busy=false,hist=[],redo=[],players=1,who=0,tmp=null,clip=null,smooth=false;
 let skinLayer='base',skinTool='brush',skinStroke=false,skinLastPixel=null;
 const skinUndo=[],skinRedo=[];
 
@@ -218,7 +229,7 @@ else drawBackdrop('sky');
 if($('background'))$('background').value=backgroundId
 }
 bgPlane.position.z=-400;cam.add(bgPlane);scene.add(cam);renderBackground();
-function setAllFrames(value){allFrames=value;$('allFrames').classList.toggle('on',value);$('allFrames').setAttribute('aria-pressed',String(value));$('allFrames').textContent=`Изменять на всех кадрах: ${value?'вкл':'выкл'}`}
+function setAllFrames(value){allFrames=value;$('allFrames').classList.toggle('on',value);$('allFrames').setAttribute('aria-pressed',String(value));$('allFrames').textContent=`Изменять на всех кадрах: ${value?'вкл':'выкл'}`;$('allFrames').disabled=smooth}
 function paintTex(c,kind){const cv=document.createElement('canvas');cv.width=cv.height=16;const x=cv.getContext('2d');let n=kind*977+31;const rnd=()=>(n=n*48271%2147483647)/2147483647;
 const q=(col,a,b,w=1,h=1,o=1)=>{x.globalAlpha=o;x.fillStyle=col;x.fillRect(a,b,w,h)};
 if(kind!=8){q(c,0,0,16,16);for(let i=0;i<256;i++)q(rnd()<.5?'#000':'#fff',i%16,i>>4,1,1,rnd()*(kind==3||kind==9?.35:.18))}
@@ -266,49 +277,54 @@ tc.addEventListener('change',()=>later());
 tc.addEventListener('mouseDown',()=>{stop();push()});
 tc.addEventListener('mouseUp',()=>changed());
 const valOf=(f,k)=>mode=='rotate'?f.rot[k]:k=='root'?f.pos:f.off[k];
+const poseTargets=()=>allFrames&&!smooth?frames:[frames[cur]];
 const under=k=>{for(let u=UP[k];u;u=UP[u])if(sels.has(u))return true};
-function setVal(n){const current=P(frames[cur]),d=n.map((v,i)=>v-valOf(current,sel)[i]);for(const frame of allFrames?frames:[frames[cur]]){const f=P(frame);for(const k of sels){if(mode!='rotate'&&under(k))continue;const a=valOf(f,k);d.forEach((v,i)=>a[i]=Math.round((a[i]+v)*10)/10)}}}
+function setVal(n){const current=P(frames[cur]),d=n.map((v,i)=>v-valOf(current,sel)[i]);for(const frame of poseTargets()){const f=P(frame);for(const k of sels){if(mode!='rotate'&&under(k))continue;const a=valOf(f,k);d.forEach((v,i)=>a[i]=Math.round((a[i]+v)*10)/10)}}}
 tc.addEventListener('objectChange',()=>{const o=tc.object;setVal(mode=='rotate'?[o.rotation.x,o.rotation.y,o.rotation.z].map(a=>a/D):sel=='root'?[o.position.x,o.position.y-16,o.position.z]:o.position.toArray().map((n,i)=>n-o.userData.base[i]))});
 function pick(k,add){if(add||multi){if(sels.has(k)&&sels.size>1){sels.delete(k);sel=[...sels].pop()}else{sels.add(k);sel=k}}else{sels=new Set([k]);sel=k}ui();draw()}
 function setMode(m){mode=m;tc.setMode(m);tc.setSpace(m=='rotate'?'local':'world');$('mrot').className=m=='rotate'?'on':'';$('mmov').className=m=='translate'?'on':'';if(man){ui();draw()}}
 function draw(){const v=$('view'),w=v.clientWidth,h=v.clientHeight;if(!busy){const pr=Math.min(devicePixelRatio,2);if(R.domElement.width!=Math.floor(w*pr)||R.domElement.height!=Math.floor(h*pr)){R.setPixelRatio(pr);R.setSize(w,h,false)}}
 const F=tmp||frames[cur],C=F.cam&&(timer||busy)?F.cam:[yaw,pitch,dist],[a,b,c]=C;
 cam.aspect=busy?R.domElement.width/R.domElement.height:w/h;cam.updateProjectionMatrix();const bgHeight=800*Math.tan(cam.fov*D/2);bgPlane.scale.set(bgHeight*cam.aspect,bgHeight,1);cam.position.set(c*Math.sin(a)*Math.cos(b),16+c*Math.sin(b),c*Math.cos(a)*Math.cos(b));cam.lookAt(0,16,0);
-blocks(F.blocks);models.forEach((m,i)=>pose(m,P(F,i)));if(tc.object!==man.p[sel])tc.attach(man.p[sel]);const posing=$('tool').value=='pose';tc.enabled=posing;tc.visible=posing&&grid.visible&&!timer&&!busy;ghost.root.visible=onion&&cur>0&&!timer&&!busy;if(cur>0)pose(ghost,P(frames[cur-1]));R.render(scene,cam)}
+blocks(F.blocks);models.forEach((m,i)=>pose(m,P(F,i)));if(tc.object!==man.p[sel])tc.attach(man.p[sel]);const posing=$('tool').value=='pose',editable=!smooth||keyTimes.indexOf(keyTick)>=0;tc.enabled=posing&&editable;tc.visible=posing&&editable&&grid.visible&&!timer&&!busy;ghost.root.visible=onion&&cur>0&&!timer&&!busy;if(cur>0)pose(ghost,P(frames[cur-1]));R.render(scene,cam)}
 
 let ver=0,tjob=0,pend=0;
 const later=()=>{pend||=requestAnimationFrame(()=>{pend=0;draw()})};
-function thumbs(){const F=$('frames');while(F.children.length>frames.length)F.lastElementChild.remove();
+function thumbs(){const F=$('frames');$('keyTimeline').hidden=!smooth;F.hidden=smooth;if(smooth){cancelAnimationFrame(tjob);tjob=0;renderKeyTimeline();ui();return}
+while(F.children.length>frames.length)F.lastElementChild.remove();
 for(let i=F.children.length;i<frames.length;i++){const b=document.createElement('button'),c=document.createElement('canvas');c.width=108;c.height=136;b.append(c);b.setAttribute('aria-label','Кадр '+(i+1));b.onclick=()=>go(i);F.append(b)}
 ui();cancelAnimationFrame(tjob);tjob=requestAnimationFrame(paintThumbs)}
-function paintThumbs(){if(timer||busy||tc.dragging){tjob=requestAnimationFrame(paintThumbs);return}
+function renderKeyTimeline(){if(!$('keyTrack'))return;const end=keyDuration(),slider=$('keyTime');slider.max=end;slider.value=Math.min(keyTick,end);$('keyTimeLabel').textContent=(keyTick/+ $('fps').value).toFixed(2)+' с';const track=$('keyTrack');track.replaceChildren();const head=document.createElement('i');head.className='key-head';head.style.left=(keyTick/end*100)+'%';track.append(head);
+keyTimes.forEach((time,i)=>{const b=document.createElement('button');b.className='key-marker'+(time===keyTick?' selected':'');b.style.left=(time/end*100)+'%';b.title=`Ключ ${i+1} · ${(time/+ $('fps').value).toFixed(2)} с`;b.setAttribute('aria-label',`Перейти к ключу ${i+1}, ${(time/+ $('fps').value).toFixed(2)} секунды`);b.onclick=e=>{e.stopPropagation();seekKey(time)};track.append(b)})}
+function paintThumbs(){if(smooth)return;if(timer||busy||tc.dragging){tjob=requestAnimationFrame(paintThumbs);return}
 const F=$('frames'),was=cur,o=onion;let done=0,more=false;
 for(let i=0;i<frames.length;i++){const b=F.children[i],key=ver+JSON.stringify(frames[i]);if(!b||b.key===key)continue;if(done==4){more=true;break}
 cur=i;onion=false;grid.visible=false;draw();const t=b.firstChild.getContext('2d'),c=R.domElement,sw=Math.min(c.width,c.height*.8);t.clearRect(0,0,108,136);t.drawImage(c,(c.width-sw)/2,0,sw,c.height,0,0,108,136);b.key=key;done++}
 cur=was;onion=o;grid.visible=true;if(done)draw();if(more)tjob=requestAnimationFrame(paintThumbs)}
-function ui(){[...$('frames').children].forEach((b,i)=>b.className=i==cur?'on':'');$('num').textContent=`${smooth?'Ключ':'Кадр'} ${cur+1} из ${frames.length} · ${(frames.length/$('fps').value).toFixed(1)} с`;$('previousPose').disabled=cur===0;$('add').textContent=smooth?'+ Новый ключ':'+ Новый кадр';if(timer)return;
+function ui(){[...$('frames').children].forEach((b,i)=>b.className=i==cur?'on':'');const atKey=smooth&&keyTimes.indexOf(keyTick)>=0;$('num').textContent=smooth?`Ключевой таймлайн · ${(keyTick/+ $('fps').value).toFixed(2)} с${atKey?' · ключ установлен':' · ключ не установлен'}`:`Кадр ${cur+1} из ${frames.length} · ${(frames.length/$('fps').value).toFixed(1)} с`;$('previousPose').disabled=cur===0||smooth&&!atKey;$('add').textContent='+ Новый кадр';$('add').hidden=smooth;$('add').disabled=smooth&&atKey;$('del').disabled=smooth&&(!atKey||keyTimes.length<2);$('setKey').disabled=!smooth||atKey;$('setKey').textContent=atKey?'◆ Ключ установлен':'◇ Добавить ключ';$('copy').disabled=smooth&&!atKey;$('paste').disabled=smooth&&!atKey;$('mirror').disabled=smooth&&!atKey;$('reset').disabled=smooth&&!atKey;renderKeyTimeline();if(timer)return;
 for(const b of $('parts').children)b.className=b.dataset.k==sel?'on':sels.has(b.dataset.k)?'also':'';
 $('who').value=who;const f=P(frames[cur]),S=$('sliders');S.innerHTML='';const arr=valOf(f,sel);
 ['X','Y','Z'].forEach((n,i)=>{const step=mode=='rotate'?5:.5,limit=mode=='rotate'?180:100;
 const l=document.createElement('label');l.className='s';
 l.innerHTML=`<b style="color:${['#c94f45','#438f83','#1b3534'][i]}">${n}</b><input type="range" min="${-limit}" max="${limit}" step="${step}" value="${arr[i]}"><input type="number" min="${-limit}" max="${limit}" step="${step}" value="${arr[i]}">`;
 const range=l.children[1],number=l.children[2];
+range.disabled=number.disabled=smooth&&!atKey;
 range.onpointerdown=push;range.oninput=()=>{number.value=range.value;const v=[...arr];v[i]=+range.value||0;setVal(v);draw()};
 range.onchange=changed;
 number.onchange=()=>{push();range.value=number.value;const v=[...arr];v[i]=+number.value||0;setVal(v);draw();changed()};
 S.append(l)});
 ['gx','gy','gc'].forEach((id,i)=>$(id).value=f.eye[i])}
-const project=()=>{keep();return JSON.stringify({frames,players,actors:A.map(a=>({slim:a.slim,cfg:a.cfg,skin:a.skin.toDataURL()})),item:itemC.toDataURL(),fps:$('fps').value,animationMode:smooth?'key':'frame',between:$('between').value,background:backgroundId,backgroundImage:backgroundId==='custom'?customBackgroundData||undefined:undefined})};
+const project=()=>{keep();return JSON.stringify({frames,players,actors:A.map(a=>({slim:a.slim,cfg:a.cfg,skin:a.skin.toDataURL()})),item:itemC.toDataURL(),fps:$('fps').value,animationMode:smooth?'key':'frame',keyTimes:smooth?keyTimes:undefined,keyTick:smooth?keyTick:undefined,background:backgroundId,backgroundImage:backgroundId==='custom'?customBackgroundData||undefined:undefined})};
 let st=0;
 function saveNow(){clearTimeout(st);st=0;try{localStorage.setItem('pokadr',project())}catch(e){}}
 function save(){clearTimeout(st);st=setTimeout(saveNow,700)}
 addEventListener('pagehide',()=>st&&saveNow());
-const snap=()=>JSON.stringify({frames,cur,players,background:backgroundId,backgroundImageKey});
+const snap=()=>JSON.stringify({frames,cur,keyTimes,keyTick,smooth,players,background:backgroundId,backgroundImageKey});
 function push(){hist.push(snap());redo=[];if(hist.length>80)hist.shift()}
-function step(from,to){stop();const x=from.pop();if(!x)return;to.push(snap());const state=JSON.parse(x);frames=state.frames;cur=state.cur;players=state.players;backgroundId=BACKGROUND_IDS.includes(state.background)?state.background:'sky';backgroundImageKey=typeof state.backgroundImageKey=='string'?state.backgroundImageKey:'';customBackgroundData=bgCache.get(backgroundImageKey)?.data||'';renderBackground();if(who>=players)choose(0);else rebuild();go(cur);save()}
+function step(from,to){stop();const x=from.pop();if(!x)return;to.push(snap());const state=JSON.parse(x);frames=state.frames;cur=state.cur;keyTimes=state.keyTimes||[];keyTick=state.keyTick||0;smooth=!!state.smooth;$('animationMode').value=smooth?'key':'frame';players=state.players;backgroundId=BACKGROUND_IDS.includes(state.background)?state.background:'sky';backgroundImageKey=typeof state.backgroundImageKey=='string'?state.backgroundImageKey:'';customBackgroundData=bgCache.get(backgroundImageKey)?.data||'';renderBackground();if(who>=players)choose(0);else rebuild();if(smooth)seekKey(keyTick);else go(cur);save()}
 function changed(){thumbs();save()}
-function go(i){cur=Math.max(0,Math.min(frames.length-1,i));if(frames[cur].cam)[yaw,pitch,dist]=frames[cur].cam;draw();ui();$('frames').children[cur].scrollIntoView({block:'nearest',inline:'nearest'})}
-function edit(fn){stop();push();fn();thumbs();go(cur);save()}
+function go(i){cur=Math.max(0,Math.min(frames.length-1,i));if(smooth){keyTick=keyTimes[cur];tmp=null;draw();ui();return}if(frames[cur].cam)[yaw,pitch,dist]=frames[cur].cam;draw();ui();$('frames').children[cur].scrollIntoView({block:'nearest',inline:'nearest'})}
+function edit(fn){if(smooth&&keyTimes.indexOf(keyTick)<0){say('Добавь ключ на таймлайне, прежде чем менять позу.');return}stop();push();fn();thumbs();if(smooth){draw();ui()}else go(cur);save()}
 const SCENE_PRESETS={
 forest:{title:'Лес',background:'forest',blocks:[[-3,0,-4,1],[-3,1,-4,5],[-3,2,-4,9],[-4,2,-4,9],[-2,2,-4,9],[3,0,-4,1],[3,1,-4,5],[3,2,-4,9],[2,2,-4,9],[4,2,-4,9],[-4,0,1,9],[4,0,1,9]]},
 beach:{title:'Пляж',background:'beach',blocks:[[-3,0,-4,7],[-3,1,-4,5],[-3,2,-4,9],[-4,2,-4,9],[-2,2,-4,9],[3,0,-4,7],[3,1,-4,5],[3,2,-4,9],[2,2,-4,9],[4,2,-4,9],[-4,0,1,7],[4,0,1,7]]},
@@ -325,7 +341,7 @@ $('clearBlocks').onclick=()=>edit(()=>frames.forEach(f=>f.blocks=[]));
 $('allFrames').onclick=()=>setAllFrames(!allFrames);
 for(const k in NAMES){const b=document.createElement('button');let n=0;for(let u=UP[k];u;u=UP[u])n++;b.textContent=NAMES[k];b.dataset.k=k;b.style.marginLeft=n*14+'px';b.onclick=e=>pick(k,e.shiftKey||e.ctrlKey||e.metaKey);$('parts').append(b)}
 $('multi').onclick=e=>{multi=!multi;e.target.classList.toggle('on',multi)};
-['gx','gy','gc'].forEach((id,i)=>{const e=$(id);let previous=+e.value;e.onpointerdown=()=>{previous=+e.value;push()};e.oninput=()=>{const next=+e.value,delta=next-previous;for(const frame of allFrames?frames:[frames[cur]])P(frame).eye[i]=Math.max(i==2?0:-1,Math.min(1,P(frame).eye[i]+delta));previous=next;draw()};e.onchange=changed});
+['gx','gy','gc'].forEach((id,i)=>{const e=$(id);let previous=+e.value;e.onpointerdown=()=>{previous=+e.value;push()};e.oninput=()=>{const next=+e.value,delta=next-previous;for(const frame of poseTargets())P(frame).eye[i]=Math.max(i==2?0:-1,Math.min(1,P(frame).eye[i]+delta));previous=next;draw()};e.onchange=changed});
 function syncCfg(){$('eon').checked=cfg.eyes;$('erow').value=cfg.row;$('eh').value=cfg.h;$('ec').value=cfg.color;$('hand').value=cfg.hand}
 function setCfg(){cfg={eyes:$('eon').checked,row:+$('erow').value,h:+$('eh').value,color:$('ec').value,hand:$('hand').value};rebuild();save()}
 ['eon','erow','eh','ec','hand'].forEach(id=>$(id).onchange=setCfg);
@@ -401,18 +417,19 @@ pad.onpointerdown=e=>{paint=true;pad.setPointerCapture(e.pointerId);dot(e)};pad.
 $('erase').onclick=e=>{erase=!erase;e.target.classList.toggle('on',erase)};$('wipe').onclick=()=>{ix.clearRect(0,0,16,16);showPad();setCfg()};
 $('itemfile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const i=await loadImage(await read(f,'readAsDataURL'));ix.clearRect(0,0,16,16);ix.imageSmoothingEnabled=false;ix.drawImage(i,0,0,16,16);itemDone()}catch(x){say('Не получилось открыть картинку предмета.')}};
 
-$('add').onclick=()=>edit(()=>{frames.splice(cur+1,0,JSON.parse(JSON.stringify(frames[cur])));cur++});
-$('del').onclick=()=>edit(()=>{frames.splice(cur,1);if(!frames.length)frames=[fresh()];cur=Math.min(cur,frames.length-1)});
-const move=d=>{const j=cur+d;if(frames[j])edit(()=>{[frames[cur],frames[j]]=[frames[j],frames[cur]];cur=j})};
+$('add').onclick=()=>smooth?addKeyAtPlayhead():edit(()=>{frames.splice(cur+1,0,JSON.parse(JSON.stringify(frames[cur])));cur++});
+$('setKey').onclick=()=>addKeyAtPlayhead();
+$('del').onclick=()=>smooth?deleteKeyAtPlayhead():edit(()=>{frames.splice(cur,1);if(!frames.length)frames=[fresh()];cur=Math.min(cur,frames.length-1)});
+const move=d=>{const j=cur+d;if(smooth){if(keyTimes[j]!==undefined)go(j)}else if(frames[j])edit(()=>{[frames[cur],frames[j]]=[frames[j],frames[cur]];cur=j})};
 $('left').onclick=()=>move(-1);$('right').onclick=()=>move(1);
 $('previousPose').onclick=()=>{if(cur===0){say('У первого кадра нет предыдущей позы.');return}
 edit(()=>{const current=P(frames[cur]),previous=P(frames[cur-1]);for(const k of sels){current.rot[k]=[...previous.rot[k]];current.off[k]=[...previous.off[k]];if(k==='root')current.pos=[...previous.pos];if(k==='head')current.eye=[...previous.eye]}})};
-$('reset').onclick=()=>edit(()=>{for(const frame of allFrames?frames:[frames[cur]]){const f=P(frame);for(const k of sels){f.rot[k]=[0,0,0];f.off[k]=[0,0,0];if(k=='root')f.pos=[0,0,0]}}});
+$('reset').onclick=()=>edit(()=>{for(const frame of poseTargets()){const f=P(frame);for(const k of sels){f.rot[k]=[0,0,0];f.off[k]=[0,0,0];if(k=='root')f.pos=[0,0,0]}}});
 $('clear').onclick=()=>{if(!confirm('Начать новый проект? Все кадры, скины и настройки будут сброшены.'))return;
-stop();frames=[fresh()];cur=0;players=1;who=0;hist=[];redo=[];clip=null;tmp=null;smooth=false;layer=true;onion=true;multi=false;sels=new Set(['rarm']);sel='rarm';yaw=.5;pitch=.15;dist=90;mode='rotate';backgroundId='sky';customBackgroundData='';backgroundImageKey='';renderBackground();setAllFrames(false);
+stop();frames=[fresh()];cur=0;keyTimes=[];keyTick=0;players=1;who=0;hist=[];redo=[];clip=null;tmp=null;smooth=false;layer=true;onion=true;multi=false;sels=new Set(['rarm']);sel='rarm';yaw=.5;pitch=.15;dist=90;mode='rotate';backgroundId='sky';customBackgroundData='';backgroundImageKey='';renderBackground();setAllFrames(false);
 for(let i=0;i<A.length;i++){use(i);defaultSkin(A[i].color);tex.needsUpdate=true;Object.assign(A[i],{slim:false,cfg:newCfg()})}
 skinUndo.length=0;skinRedo.length=0;
-ix.clearRect(0,0,16,16);use(0);$('who').innerHTML='<option value="0">Игрок 1</option>';$('fps').value='12';$('animationMode').value='frame';$('between').value='3';$('tool').value='pose';$('block').value='0';$('all').checked=true;$('slim').classList.remove('on');$('layer').classList.add('on');$('onion').classList.add('on');$('multi').classList.remove('on');smooth=false;tc.setMode('rotate');syncCfg();showPad();rebuild();saveNow();say('Новый проект готов.')};
+ix.clearRect(0,0,16,16);use(0);$('who').innerHTML='<option value="0">Игрок 1</option>';$('fps').value='12';$('animationMode').value='frame';$('tool').value='pose';$('block').value='0';$('all').checked=true;$('slim').classList.remove('on');$('layer').classList.add('on');$('onion').classList.add('on');$('multi').classList.remove('on');smooth=false;tc.setMode('rotate');syncCfg();showPad();rebuild();saveNow();say('Новый проект готов.')};
 $('undo').onclick=()=>step(hist,redo);$('redo').onclick=()=>step(redo,hist);
 $('who').onchange=e=>choose(+e.target.value);
 function count(n){stop();push();players=n;$('who').innerHTML=[1,2,3].slice(0,n).map(i=>`<option value="${i-1}">Игрок ${i}</option>`).join('');choose(Math.min(who,n-1));save()}
@@ -423,24 +440,31 @@ $('look').onchange=e=>{const v={front:[0,0],side:[Math.PI/2,0],back:[Math.PI,0],
 function build(hit){const rm=$('tool').value=='remove';let c=hit.object.userData.cell;
 if(rm&&!c)return;if(!rm){if(c){const n=hit.face.normal;c=[c[0]+n.x,c[1]+n.y,c[2]+n.z].map(Math.round)}else c=[Math.round(hit.point.x/16),0,Math.round(hit.point.z/16)]}
 edit(()=>{for(const f of $('all').checked?frames:[frames[cur]]){f.blocks=f.blocks.filter(b=>b.slice(0,3).join()!=c.join());if(!rm)f.blocks.push([...c,+$('block').value])}})}
-$('demo').onclick=()=>edit(()=>{const was=frames[cur].blocks;frames=Array.from({length:8},(_,i)=>{const F=fresh(),f=P(F);F.blocks=[...was];const s=Math.sin(i/8*2*Math.PI)*40;f.rot.rarm[0]=s;f.rot.larm[0]=-s;f.rot.rleg[0]=-s;f.rot.lleg[0]=s;f.rot.relbow[0]=-25;f.rot.lelbow[0]=-25;f.rot.rknee[0]=s<0?-s:8;f.rot.lknee[0]=s>0?s:8;f.pos[1]=Math.abs(s)/40;return F});cur=0});
+$('demo').onclick=()=>edit(()=>{const was=frames[cur].blocks;frames=Array.from({length:8},(_,i)=>{const F=fresh(),f=P(F);F.blocks=[...was];const s=Math.sin(i/8*2*Math.PI)*40;f.rot.rarm[0]=s;f.rot.larm[0]=-s;f.rot.rleg[0]=-s;f.rot.lleg[0]=s;f.rot.relbow[0]=-25;f.rot.lelbow[0]=-25;f.rot.rknee[0]=s<0?-s:8;f.rot.lknee[0]=s>0?s:8;f.pos[1]=Math.abs(s)/40;return F});cur=0;if(smooth){keyTimes=frames.map((_,i)=>i);keyTick=0}});
 $('onion').onclick=e=>{onion=!onion;e.target.classList.toggle('on',onion);draw()};
 $('layer').onclick=e=>{layer=!layer;e.target.classList.toggle('on',layer);rebuild()};
 $('slim').onclick=e=>{slim=!slim;e.target.classList.toggle('on',slim);rebuild();save()};
-$('fps').onchange=()=>{stop();ui();save()};
+$('fps').onchange=()=>{stop();if(smooth)thumbs();else ui();save()};
 function mix(a,b,t){const f=mixP(a,b,t);f.p2=mixP(a.p2,b.p2,t);f.p3=mixP(a.p3,b.p3,t);f.blocks=a.blocks;f.cam=a.cam&&b.cam?a.cam.map((v,i)=>v+(b.cam[i]-v)*t):a.cam;return f}
 function mixP(a,b,t){const L=(x,y)=>x.map((v,i)=>v+(y[i]-v)*t),f={pos:L(a.pos,b.pos),off:{},rot:{},eye:L(a.eye,b.eye)},q=r=>new THREE.Quaternion().setFromEuler(new THREE.Euler(...r.map(v=>v*D)));
 for(const k in NAMES){f.off[k]=L(a.off[k],b.off[k]);const e=new THREE.Euler().setFromQuaternion(q(a.rot[k]).slerp(q(b.rot[k]),t));f.rot[k]=[e.x/D,e.y/D,e.z/D]}return f}
-const steps=()=>smooth?+$('between').value+1:1;
-function seq(loop){const n=steps(),out=[];frames.forEach((a,k)=>{for(let j=0;j<n;j++){if(j&&!loop&&k==frames.length-1)break;out.push({k,f:j?mix(a,frames[(k+1)%frames.length],j/n):a})}});return out}
+function keyDuration(){return Math.max(+$('fps').value*2,(keyTimes[keyTimes.length-1]||0)+ +$('fps').value)}
+function keyIndexAt(t){let i=0;for(let j=1;j<keyTimes.length&&keyTimes[j]<=t;j++)i=j;return i}
+function frameAtTime(t){if(t<=keyTimes[0])return frames[0];const last=keyTimes.length-1;if(t>=keyTimes[last])return frames[last];const i=keyIndexAt(t),span=keyTimes[i+1]-keyTimes[i];return mix(frames[i],frames[i+1],(t-keyTimes[i])/span)}
+function seekKey(t){if(timer)stop();keyTick=Math.max(0,Math.min(keyDuration(),Math.round(t)));const i=keyIndexAt(keyTick),atKey=keyTimes[i]===keyTick;cur=i;tmp=atKey?null:frameAtTime(keyTick);draw();ui()}
+function addKeyAtPlayhead(replacement){if(!smooth)return;const existing=keyTimes.indexOf(keyTick);if(existing>=0&&!replacement){say('В этой точке уже есть ключ.');return}stop();push();if(existing>=0){frames[existing]=JSON.parse(JSON.stringify(replacement));cur=existing}else{const pose=JSON.parse(JSON.stringify(replacement||frameAtTime(keyTick))),i=keyTimes.findIndex(t=>t>keyTick);if(i<0){frames.push(pose);keyTimes.push(keyTick);cur=frames.length-1}else{frames.splice(i,0,pose);keyTimes.splice(i,0,keyTick);cur=i}}tmp=null;thumbs();draw();ui();save();say(existing>=0?'Ключ обновлён.':'Ключ установлен. Измени позу персонажа в этой точке.')}
+function deleteKeyAtPlayhead(){const i=keyTimes.indexOf(keyTick);if(i<0)return;if(keyTimes.length<2){say('В анимации должен остаться хотя бы один ключ.');return}stop();push();frames.splice(i,1);keyTimes.splice(i,1);cur=Math.min(i,frames.length-1);keyTick=keyTimes[cur];tmp=null;thumbs();draw();ui();save()}
+function seq(loop){if(smooth){const end=keyDuration(),length=loop?end:end+1;return Array.from({length},(_,time)=>({k:keyIndexAt(time),time,f:frameAtTime(time)}))}
+return frames.map((f,k)=>({k,f}))}
 function stop(){clearInterval(timer);timer=null;tmp=null;$('play').textContent='▶ Играть'}
-$('play').onclick=()=>{if(timer){stop();go(cur);return}const q=seq(true);let i=cur*steps();timer=setInterval(()=>{i=(i+1)%q.length;tmp=q[i].f;const n=q[i].k!=cur;cur=q[i].k;draw();if(n)ui()},1000/($('fps').value*steps()));$('play').textContent='■ Стоп'};
-function setAnimationMode(value){stop();smooth=value==='key';$('animationMode').value=smooth?'key':'frame';draw();ui();save();say(smooth?'Ключевой режим: промежутки между ключами будут плавно созданы автоматически.':'Покадровый режим: каждый кадр проигрывается как задан.')}
+$('keyTime').oninput=e=>seekKey(+e.target.value);
+$('keyTrack').onclick=e=>{if(e.target.closest('.key-marker'))return;const r=e.currentTarget.getBoundingClientRect();seekKey((e.clientX-r.left)/r.width*keyDuration())};
+$('play').onclick=()=>{if(timer){stop();if(smooth)seekKey(keyTick);else go(cur);return}const q=seq(true);let i=smooth?Math.min(keyTick,q.length-1):cur;timer=setInterval(()=>{i=(i+1)%q.length;tmp=q[i].f;if(smooth){keyTick=q[i].time;cur=q[i].k;renderKeyTimeline();$('num').textContent=`Ключевой таймлайн · ${(keyTick/+ $('fps').value).toFixed(2)} с${keyTimes[cur]===keyTick?' · ключ установлен':' · ключ не установлен'}`}else cur=q[i].k;draw();if(!smooth)ui()},1000/$('fps').value);$('play').textContent='■ Стоп'};
+function setAnimationMode(value){stop();if(value==='key'){keyTimes=frames.map((_,i)=>i);keyTick=keyTimes[cur]||0;smooth=true}else{if(smooth){const end=keyDuration();frames=Array.from({length:end+1},(_,t)=>JSON.parse(JSON.stringify(frameAtTime(t))));cur=Math.min(keyTick,frames.length-1)}smooth=false;keyTimes=[];keyTick=0}setAllFrames(allFrames);$('animationMode').value=smooth?'key':'frame';thumbs();draw();ui();save();say(smooth?'Ключевой режим: перемести ползунок, добавь ромбик и задай позу в этой точке. Между ключами движение интерполируется.':'Покадровый режим: каждый кадр проигрывается как задан.')}
 $('animationMode').onchange=e=>setAnimationMode(e.target.value);
-$('between').onchange=()=>{stop();draw();ui();save()};
 $('copy').onclick=()=>{clip=JSON.stringify(frames[cur]);say('Кадр '+(cur+1)+' скопирован.')};
-$('paste').onclick=()=>clip?edit(()=>{frames.splice(cur+1,0,JSON.parse(clip));cur++}):say('Сначала скопируй кадр.');
-$('mirror').onclick=()=>edit(()=>{for(const frame of allFrames?frames:[frames[cur]]){const f=P(frame),o=JSON.parse(JSON.stringify(f)),pair={rarm:'larm',larm:'rarm',rleg:'lleg',lleg:'rleg',relbow:'lelbow',lelbow:'relbow',rknee:'lknee',lknee:'rknee'};for(const k in NAMES){const j=pair[k]||k,r=o.rot[j],p=o.off[j];f.rot[k]=[r[0],-r[1],-r[2]];f.off[k]=[-p[0],p[1],p[2]]}f.pos[0]=-o.pos[0];f.eye[0]=-o.eye[0]}});
+$('paste').onclick=()=>clip?(smooth?addKeyAtPlayhead(JSON.parse(clip)):edit(()=>{frames.splice(cur+1,0,JSON.parse(clip));cur++})):say('Сначала скопируй кадр.');
+$('mirror').onclick=()=>edit(()=>{for(const frame of poseTargets()){const f=P(frame),o=JSON.parse(JSON.stringify(f)),pair={rarm:'larm',larm:'rarm',rleg:'lleg',lleg:'rleg',relbow:'lelbow',lelbow:'relbow',rknee:'lknee',lknee:'rknee'};for(const k in NAMES){const j=pair[k]||k,r=o.rot[j],p=o.off[j];f.rot[k]=[r[0],-r[1],-r[2]];f.off[k]=[-p[0],p[1],p[2]]}f.pos[0]=-o.pos[0];f.eye[0]=-o.eye[0]}});
 document.querySelectorAll('.file').forEach(l=>l.onkeydown=e=>{if(e.key=='Enter')l.firstElementChild.click()});
 
 const say=t=>$('msg').textContent=t;
@@ -461,22 +485,22 @@ const acts=d.actors||[{skin:d.skin,slim:d.slim,cfg:d.cfg}];
 for(let i=0;i<3;i++){const a=acts[i]||{};use(i);defaultSkin(A[i].color);tex.needsUpdate=true;if(a.skin?.startsWith('data:image/png'))await setSkin(a.skin);Object.assign(A[i],{slim:!!a.slim,cfg:{...newCfg(),...a.cfg}})}
 ix.clearRect(0,0,16,16);if(d.item?.startsWith('data:image/png'))ix.drawImage(await loadImage(d.item),0,0);
 frames=d.frames.map(f=>{const n=fresh();return{...norm(f,blank()),p2:norm(f.p2,n.p2),p3:norm(f.p3,n.p3),blocks:(f.blocks||[]).filter(b=>b.length==4&&b.every(Number.isInteger)&&BM[b[3]]),cam:ok(f.cam)?f.cam:null}});
-players=[2,3].includes(d.players)?d.players:1;who=0;use(0);cur=0;$('who').innerHTML=[1,2,3].slice(0,players).map(i=>`<option value="${i-1}">Игрок ${i}</option>`).join('');$('slim').classList.toggle('on',slim);$('fps').value=String([4,8,12,24].includes(+d.fps)?+d.fps:12);smooth=d.animationMode==='key';$('animationMode').value=smooth?'key':'frame';$('between').value=String([1,3,5].includes(+d.between)?+d.between:3);syncCfg();showPad();drawSkinAtlas();models.forEach(m=>scene.remove(m.root));models=[];
-for(let i=0;i<players;i++){use(i);models[i]=model(false)}use(0);man=models[0];scene.remove(ghost.root);ghost=model(true);ver++;thumbs()}
+players=[2,3].includes(d.players)?d.players:1;who=0;use(0);cur=0;$('who').innerHTML=[1,2,3].slice(0,players).map(i=>`<option value="${i-1}">Игрок ${i}</option>`).join('');$('slim').classList.toggle('on',slim);$('fps').value=String([4,8,12,24].includes(+d.fps)?+d.fps:12);smooth=d.animationMode==='key';setAllFrames(allFrames);keyTimes=smooth&&Array.isArray(d.keyTimes)&&d.keyTimes.length===frames.length&&d.keyTimes.every((t,i)=>Number.isInteger(t)&&t>=0&&(!i||t>d.keyTimes[i-1]))?d.keyTimes:frames.map((_,i)=>i);keyTick=Number.isInteger(d.keyTick)&&d.keyTick>=0?d.keyTick:0;$('animationMode').value=smooth?'key':'frame';syncCfg();showPad();drawSkinAtlas();models.forEach(m=>scene.remove(m.root));models=[];
+for(let i=0;i<players;i++){use(i);models[i]=model(false)}use(0);man=models[0];scene.remove(ghost.root);ghost=model(true);ver++;if(smooth)keyTick=Math.min(keyTick,keyDuration());thumbs();if(smooth)seekKey(keyTick)}
 $('open').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;stop();push();try{await apply(JSON.parse(await read(f,'readAsText')));save();say('Проект открыт.')}catch(x){say('Это не файл проекта из этого редактора.')}};
 
 let dl=null;window.claude?.use?.('downloads').then(d=>dl=d);
 async function give(filename,data){try{if(dl)await dl.save({filename,data});else{const url=URL.createObjectURL(data),a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}say('Файл готов: '+filename)}catch(e){say('Не удалось сохранить файл ('+(e.code||e.message)+'). Открой страницу в браузере и попробуй ещё раз.')}}
 async function video(green){if(!window.MediaRecorder||!R.domElement.captureStream)return say('Этот браузер не умеет записывать видео. Попробуй Chrome.');
-stop();busy=true;const was=cur,wasBackground=backgroundId,type=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t));
+stop();busy=true;const was=cur,wasKeyTick=keyTick,wasBackground=backgroundId,type=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t));
 if(!type){busy=false;return say('Этот браузер не поддерживает запись в доступном формате видео.')}
 renderBackground(green?'chroma':backgroundId);grid.visible=!green;cur=0;const tall=$('view').clientHeight>$('view').clientWidth;R.setPixelRatio(1);R.setSize(tall?720:1280,tall?1280:720,false);draw();say('Записываю видео, подожди…');
 const rec=new MediaRecorder(R.domElement.captureStream(60),{mimeType:type,videoBitsPerSecond:8e6}),parts=[];rec.ondataavailable=e=>parts.push(e.data);
 const done=new Promise(ok=>rec.onstop=ok);rec.start();
-const q=seq(false),ms=1000/($('fps').value*steps()),cycles=Math.max(1,Math.ceil(3000/(q.length*ms))),totalFrames=q.length*cycles;
+const q=seq(false),ms=1000/$('fps').value,cycles=Math.max(1,Math.ceil(3000/(q.length*ms))),totalFrames=q.length*cycles;
 for(let i=0;i<totalFrames;i++){tmp=q[i%q.length].f;draw();await new Promise(ok=>setTimeout(ok,ms))}
 tmp=q[q.length-1].f;draw();await new Promise(ok=>setTimeout(ok,100));tmp=null;
-rec.stop();await done;renderBackground(wasBackground);grid.visible=true;busy=false;$('view').sz=null;go(was);
+rec.stop();await done;renderBackground(wasBackground);grid.visible=true;busy=false;$('view').sz=null;if(smooth)seekKey(wasKeyTick);else go(was);
 await give('berry-animation.'+(type.includes('mp4')?'mp4':'webm'),new Blob(parts,{type}))}
 $('exp').onchange=e=>{const v=e.target.value;e.target.value='';if(busy)return;
 if(v=='json')give('berry-project.json',new Blob([project()],{type:'application/json'}));
